@@ -176,7 +176,8 @@ export function createRoomSession({ mode = 'mqtt', name, characterId, timing } =
     }));
     if (settings.bots) {
       const used = new Set(humans.map((p) => p.characterId));
-      const free = CHARACTERS.filter((c) => !used.has(c.id));
+      const free = CHARACTERS.filter((c) => !used.has(c.id))
+        .map((c) => [Math.random(), c]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
       const nBots = RACERS_PER_RACE - humans.length;
       for (let n = 0; n < nBots; n++) {
         // Primero personajes libres; si no alcanzan, se repiten.

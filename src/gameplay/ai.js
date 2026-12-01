@@ -157,7 +157,11 @@ export function createAI(ctx) {
           case 'embestida': out.usePower = ahead < 10 || behind < 10 || forced; break;
           case 'humo': out.usePower = behind < 14 || forced; break;
           case 'brinco': out.usePower = (ahead < 70 || ai.powerAge > 9) && k.grounded && ac < 0.15 && k.t < 0.88 && sNear.ceilingHeight == null && sNear.hasGround; break;
-          case 'turbo': out.usePower = k.grounded && ac < 0.25; break;
+          case 'turbo': case 'zanahoria': out.usePower = k.grounded && ac < 0.25; break;
+          case 'ventisca': out.usePower = ahead < 50 || forced; break;
+          case 'rayo': out.usePower = ahead < 120 || forced; break;
+          case 'garra': out.usePower = (!r.item && ahead < 40) || forced; break;
+          case 'caparazon': out.usePower = ahead < 12 || behind < 12 || forced; break;
           default: out.usePower = true; // burbuja
         }
       }

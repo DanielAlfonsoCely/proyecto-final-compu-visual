@@ -1,9 +1,11 @@
-// Los 6 poderes de personaje y su carga.
+// Los poderes de personaje y su carga.
 import * as THREE from 'three';
 import { EVENTS } from '../core/contracts.js';
 import { CHARACTERS, POWER_CHARGE_TIME } from '../core/data.js';
 
 const SISMO_R = 22, SMOKE_R = 6, SMOKE_LIFE = 4;
+const VENTISCA_AHEAD = 60, RAYO_AHEAD = 150, GARRA_AHEAD = 45;
+const CARROT_GAP = 0.6; // s entre los turbos de Zanahorias
 const _p = new THREE.Vector3();
 
 export function createPowers(ctx) {
@@ -53,10 +55,57 @@ export function createPowers(ctx) {
       const s = track.sample(t);
       _p.copy(s.position).addScaledVector(s.right, k.lateral);
       smokes.push({ pos: _p.clone(), life: SMOKE_LIFE, owner: r, puff: 0 });
+    } else if (id === 'ventisca') {
+      if (r.isPlayer || k.position.distanceToSquared(game.camera.position) > 12 * 12) particles.emit('snow', k.position, { scale: 3 });
+      for (const o of localAhead(r, VENTISCA_AHEAD)) {
+        if (o.kart.slowDown(0.65, 2)) particles.emit('snow', o.kart.position, { scale: 2 });
+      }
+      k.applyBoost(0.8, 0.8);
+    } else if (id === 'zanahoria') {
+      k.applyBoost(0.7, 1.1);
+      r.carrots = [CARROT_GAP, CARROT_GAP * 2];
+    } else if (id === 'caparazon') {
+      k.effects.shield = 3;
+      k.effects.ram = 3;
+      k.applyBoost(1.0, 0.8);
+    } else if (id === 'alcancia') {
+      r.coins += 10;
+      r.charge = 0;
+      k.effects.magnet = Math.max(k.effects.magnet ?? 0, 8);
+      game.events.emit(EVENTS.COIN, { kartId: r.id, total: r.coins });
+      particles.emit('coin', k.position, { scale: 1.5 });
+    } else if (id === 'rayo') {
+      for (const o of localAhead(r, RAYO_AHEAD).slice(0, 2)) {
+        if (o.kart.spinOut(1.3)) game.events.emit(EVENTS.HIT, { kartId: o.id, by: r.id });
+        particles.emit('hit', o.kart.position, { scale: 1.6 });
+        if (o.isPlayer) ctx.cam.shake(0.45);
+      }
+    } else if (id === 'garra') {
+      const victim = localAhead(r, GARRA_AHEAD).find((o) => o.item);
+      if (victim) {
+        particles.emit('hit', victim.kart.position, { scale: 1 });
+        if (!r.item) {
+          r.item = victim.item;
+          game.events.emit(EVENTS.ITEM_PICKUP, { kartId: r.id, itemId: r.item });
+        }
+        victim.item = null;
+      }
+      k.applyBoost(1.1, 1.1);
     }
     return true;
   };
   const L = () => track.length;
+
+  /** Rivales simulados aquí que van delante de `r`, a menos de `maxAhead` m, del más cercano al más lejano. */
+  function localAhead(r, maxAhead) {
+    const out = [];
+    for (const o of racers) {
+      if (o === r || o.remote || o.kart.finished || o.kart.frozen) continue;
+      const gap = (o.kart.t - r.kart.t) * L();
+      if (gap > 0 && gap <= maxAhead) out.push({ o, gap });
+    }
+    return out.sort((a, b) => a.gap - b.gap).map((x) => x.o);
+  }
 
   self.update = function update(h) {
     for (let i = smokes.length - 1; i >= 0; i--) {
@@ -76,6 +125,13 @@ export function createPowers(ctx) {
       }
     }
     for (const r of racers) {
+      if (r.carrots?.length) {
+        for (let i = 0; i < r.carrots.length; i++) r.carrots[i] -= h;
+        while (r.carrots.length && r.carrots[0] <= 0) {
+          r.carrots.shift();
+          if (!r.kart.finished && !r.kart.frozen) r.kart.applyBoost(0.7, 1.1);
+        }
+      }
       const e = r.kart.effects;
       if (e.shield > 0) e.shield = Math.max(0, e.shield - h);
       if (e.ram > 0) e.ram = Math.max(0, e.ram - h);

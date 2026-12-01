@@ -8,6 +8,12 @@ export const CHARACTERS = [
   { id: 'bruno',  name: 'Bruno',  animal: 'oso',     furColor: 0x8b5a2b, kartColor: 0x2d6a4f, power: 'embestida', cost: 600 },
   { id: 'nilo',   name: 'Nilo',   animal: 'rana',    furColor: 0x3a86ff, kartColor: 0xff9f1c, power: 'brinco',  cost: 900 },
   { id: 'kiko',   name: 'Kiko',   animal: 'mapache', furColor: 0x8d99ae, kartColor: 0x7b2cbf, power: 'humo',    cost: 1200 },
+  { id: 'pipo',   name: 'Pipo',   animal: 'pinguino', furColor: 0x2b3a55, kartColor: 0x4cc9f0, power: 'ventisca', cost: 800 },
+  { id: 'lila',   name: 'Lila',   animal: 'conejo',  furColor: 0xf4c6dc, kartColor: 0xf15bb5, power: 'zanahoria', cost: 1000 },
+  { id: 'toto',   name: 'Toto',   animal: 'tortuga', furColor: 0x7cb518, kartColor: 0x8d5524, power: 'caparazon', cost: 1400 },
+  { id: 'rufo',   name: 'Rufo',   animal: 'cerdo',   furColor: 0xff9eb5, kartColor: 0xffbe0b, power: 'alcancia', cost: 1600 },
+  { id: 'zuri',   name: 'Zuri',   animal: 'buho',    furColor: 0x9c6644, kartColor: 0x3a0ca3, power: 'rayo',    cost: 1800 },
+  { id: 'misu',   name: 'Misu',   animal: 'gato',    furColor: 0xf8f9fa, kartColor: 0x111827, power: 'garra',   cost: 2000 },
 ];
 
 export const POWERS = {
@@ -17,6 +23,12 @@ export const POWERS = {
   embestida: { name: 'Embestida',        description: 'Empuja rivales y no frena en paredes por 4 s' },
   brinco:    { name: 'Superbrinco',      description: 'Salto enorme hacia adelante' },
   humo:      { name: 'Bomba de humo',    description: 'Nube que frena a quien la cruce' },
+  ventisca:  { name: 'Ventisca',         description: 'Frena 2 s a los rivales que van delante (hasta 60 m)' },
+  zanahoria: { name: 'Zanahorias',       description: 'Tres turbos seguidos' },
+  caparazon: { name: 'Caparazón',        description: 'Escudo y embestida por 3 s' },
+  alcancia:  { name: 'Alcancía',         description: '+10 monedas e imán por 8 s' },
+  rayo:      { name: 'Rayo',             description: 'Hace girar a los 2 rivales más cercanos por delante' },
+  garra:     { name: 'Zarpazo',          description: 'Roba el objeto del rival de adelante y da un turbo' },
 };
 
 export const POWER_CHARGE_TIME = 14;      // s para cargar al 100 %

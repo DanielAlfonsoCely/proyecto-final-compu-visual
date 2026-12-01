@@ -42,6 +42,10 @@ export function characterScreen(ctx) {
       owned ? null : h('div', { class: 'cr-char-lock' }, h('span', { html: ICONS.lock }), 'Bloqueado'));
     card.style.setProperty('--kart', info.kart);
     card.querySelector('.cr-char-animal').style.setProperty('--fur', info.fur);
+    // pelaje claro (p. ej. Misu): texto oscuro para que la etiqueta se lea
+    const fc = c.furColor;
+    const lum = (0.299 * ((fc >> 16) & 255) + 0.587 * ((fc >> 8) & 255) + 0.114 * (fc & 255)) / 255;
+    if (lum > 0.75) card.querySelector('.cr-char-animal').style.color = 'var(--cr-ink)';
     const actions = h('div', { class: 'cr-char-actions' },
       owned
         ? button('Elegir', () => { save.data.selectedCharacter = c.id; save.persist(); router.go('tracks'); }, { variant: 'green', icon: ICONS.next, cls: 'cr-btn--big' })

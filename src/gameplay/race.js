@@ -49,7 +49,10 @@ export function createRace(game, { trackId, characterId, net = null, start = nul
   const L = track.length;
 
   // --- karts y corredores ---
-  const rivals = CHARACTERS.filter((c) => c.id !== characterId).slice(0, RACERS_PER_RACE - 1);
+  // rivales al azar entre los demás personajes
+  const rivals = CHARACTERS.filter((c) => c.id !== characterId)
+    .map((c) => [Math.random(), c]).sort((a, b) => a[0] - b[0]).map((x) => x[1])
+    .slice(0, RACERS_PER_RACE - 1);
   const grid = track.spawnGrid(RACERS_PER_RACE);
   const range = AI_UPGRADE_RANGE[trackId] ?? [0, 1];
   const idle = { steer: 0, drift: false, trick: false, useItem: false, usePower: false, launchHold: false, pause: false };

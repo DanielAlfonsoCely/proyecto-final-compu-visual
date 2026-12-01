@@ -19,6 +19,7 @@ const ITEM_SFX = {
 const POWER_SFX = {
   turbo: 'boost', sismo: 'shockwave', burbuja: 'shield',
   humo: 'smoke', brinco: 'jump', embestida: 'boost',
+  ventisca: 'shockwave', zanahoria: 'boost', caparazon: 'shield', alcancia: 'magnet', rayo: 'shockwave', garra: 'snowball',
 };
 
 const S = {

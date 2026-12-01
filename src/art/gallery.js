@@ -77,7 +77,9 @@ function fakeKart(state = {}) {
 }
 
 if (view === 'chars') {
-  CHARACTERS.forEach((ch, i) => {
+  // de 6 en 6: ?view=chars&page=1 muestra los pilotos 7 a 12
+  const page = Number(qs.get('page') ?? 0);
+  CHARACTERS.slice(page * 6, page * 6 + 6).forEach((ch, i) => {
     const p = createCharacterPreview(ch.id);
     p.group.position.set((i - 2.5) * 3.1, 0, 0);
     scene.add(p.group);
