@@ -34,8 +34,8 @@ function render(game, id) {
   const head = model.parts?.head ?? model.group;
   const c = new THREE.Vector3();
   head.getWorldPosition(c);
-  // el kart mira hacia -Z o +Z según el modelo; se prueba el lado con la cara (+Z del modelo)
-  camera.position.set(c.x + 1.25, c.y + 0.35, c.z + 2.6);
+  // el kart mira hacia -Z: la cámara va de ese lado para ver la cara
+  camera.position.set(c.x + 1.25, c.y + 0.35, c.z - 2.6);
   camera.lookAt(c.x, c.y - 0.05, c.z);
   const r = game.renderer;
   const prevTarget = r.getRenderTarget();
