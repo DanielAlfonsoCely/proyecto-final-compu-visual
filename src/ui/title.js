@@ -1,4 +1,4 @@
-// Pantalla de título: logo animado, Jugar / Tienda / Ajustes.
+// Pantalla de título: logo animado, Jugar / Multijugador / Tienda / Ajustes.
 import { h, button, isTouchDevice } from './dom.js';
 import { ICONS } from './icons.js';
 import { coinsBadge } from './common.js';
@@ -18,11 +18,15 @@ export function titleScreen(ctx) {
       h('span', { class: 'cr-logo__tag' }, 'Karts cuesta abajo')),
     coins.el,
     h('div', { class: 'cr-menu' },
-      button('Jugar', () => router.go('characters'), { icon: ICONS.play, cls: 'cr-btn--big' }),
+      h('div', { class: 'cr-menu__row cr-menu__row--main' },
+        button('Jugar', () => router.go('characters'), { icon: ICONS.play, cls: 'cr-btn--big' }),
+        button('Multijugador', () => router.go('online'), { variant: 'purple', icon: ICONS.users, cls: 'cr-btn--big', title: 'Multijugador' })),
       h('div', { class: 'cr-menu__row' },
         button('Tienda', () => router.go('shop', { from: 'title' }), { variant: 'secondary', icon: ICONS.wrench }),
         button('Ajustes', () => router.go('settings'), { variant: 'ghost', icon: ICONS.gear }))),
     isTouchDevice() ? null : h('div', { class: 'cr-hint' }, 'Flechas girar  ·  Espacio derrapar / catapulta  ·  E objeto  ·  Q poder  ·  Esc pausa'));
-  el.querySelector('.cr-btn--big').id = 'btn-play';
+  const big = el.querySelectorAll('.cr-btn--big');
+  big[0].id = 'btn-play';
+  big[1].id = 'btn-online';
   return { el, view: 'title' };
 }

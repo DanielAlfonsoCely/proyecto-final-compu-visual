@@ -32,7 +32,7 @@ export function createPowers(ctx) {
     } else if (id === 'sismo') {
       if (r.isPlayer || k.position.distanceToSquared(game.camera.position) > 12 * 12) particles.emit('shockwave', k.position, { scale: 1 });
       for (const o of racers) {
-        if (o === r || o.kart.finished) continue;
+        if (o === r || o.remote || o.kart.finished) continue;
         const dx = o.kart.position.x - k.position.x, dz = o.kart.position.z - k.position.z;
         if (dx * dx + dz * dz > SISMO_R * SISMO_R || Math.abs(o.kart.position.y - k.position.y) > 8) continue;
         if (o.kart.spinOut(1.2)) game.events.emit(EVENTS.HIT, { kartId: o.id, by: r.id });
@@ -70,7 +70,7 @@ export function createPowers(ctx) {
       }
       for (const o of racers) {
         const k = o.kart;
-        if (o === s.owner || k.finished || k.frozen) continue;
+        if (o === s.owner || o.remote || k.finished || k.frozen) continue;
         const dx = k.position.x - s.pos.x, dz = k.position.z - s.pos.z;
         if (dx * dx + dz * dz < SMOKE_R * SMOKE_R && Math.abs(k.position.y - s.pos.y) < 6) k.slowDown(0.6, 1.5);
       }

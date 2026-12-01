@@ -47,3 +47,12 @@ export function shake(el) {
   void el.offsetWidth;
   el.style.animation = 'cr-shake .4s ease both';
 }
+
+/** Aviso breve arriba al centro (se apilan y desaparecen solos). */
+export function toast(root, text, ms = 2600) {
+  let host = root.querySelector('.cr-toasts');
+  if (!host) { host = h('div', { class: 'cr-toasts' }); root.appendChild(host); }
+  const t = h('div', { class: 'cr-toast' }, text);
+  host.appendChild(t);
+  setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 350); }, ms);
+}

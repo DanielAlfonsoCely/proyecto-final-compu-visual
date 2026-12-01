@@ -128,7 +128,7 @@ export function createItems(ctx) {
       // objetivo: el kart inmediatamente por delante
       let target = null;
       for (const o of racers) {
-        if (o === r || o.kart.finished || o.kart.t <= k.t) continue;
+        if (o === r || o.remote || o.kart.finished || o.kart.t <= k.t) continue;
         if (!target || o.kart.t < target.kart.t) target = o;
       }
       const mesh = models.createSnowball();
@@ -186,7 +186,7 @@ export function createItems(ctx) {
       let done = b.life <= 0 || b.t >= 1;
       if (!done) {
         for (const v of racers) {
-          if (v === b.owner || v.kart.finished) continue;
+          if (v === b.owner || v.remote || v.kart.finished) continue;
           if (Math.abs(v.kart.t - b.t) * L < 2.4 && Math.abs(v.kart.lateral - b.lat) < 2.1) {
             hitBall(b, v);
             done = true;
@@ -204,7 +204,7 @@ export function createItems(ctx) {
       if (tr.life <= 0) { removeTrap(i); continue; }
       for (const v of racers) {
         const k = v.kart;
-        if (v === tr.owner && tr.grace > 0) continue;
+        if (v.remote || (v === tr.owner && tr.grace > 0)) continue;
         if (k.finished || k.frozen || Math.abs(k.t - tr.t) * L > 4) continue;
         const dx = k.position.x - tr.group.position.x, dz = k.position.z - tr.group.position.z;
         if (dx * dx + dz * dz < HONEY_R * HONEY_R && Math.abs(k.position.y - tr.group.position.y) < 2.5 && k.grounded) {

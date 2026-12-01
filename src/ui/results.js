@@ -28,38 +28,43 @@ export function applyRaceEnd(game, race, trackId, payload = {}) {
   let total = payload.reward > 0 ? payload.reward : placeReward + coins;
   if (payload.reward === placeReward && coins > 0) total = placeReward + coins;
 
+  const multiplayer = !!payload.multiplayer;
   const prevTime = save.data.bestTimes[trackId];
   const prevPos = save.data.bestPositions[trackId];
-  const newBestTime = time != null && (prevTime == null || time < prevTime);
-  const newBestPos = prevPos == null || position < prevPos;
+  // en multijugador solo se ganan monedas: ni marcas ni desbloqueos
+  const newBestTime = !multiplayer && time != null && (prevTime == null || time < prevTime);
+  const newBestPos = !multiplayer && (prevPos == null || position < prevPos);
   const before = save.data.coins;
   save.addCoins(total);
   if (newBestTime) save.data.bestTimes[trackId] = time;
   if (newBestPos) save.data.bestPositions[trackId] = position;
   let unlockedTrack = null;
   const nxt = nextTrack(trackId);
-  if (position <= 3 && nxt && !save.data.unlockedTracks.includes(nxt)) {
+  if (!multiplayer && position <= 3 && nxt && !save.data.unlockedTracks.includes(nxt)) {
     save.unlock('unlockedTracks', nxt);
     unlockedTrack = nxt;
   }
   save.persist();
-  return { trackId, list, position, time, placeReward, coins, total, before, newBestTime, newBestPos, unlockedTrack };
+  return { trackId, list, position, time, placeReward, coins, total, before, newBestTime, newBestPos, unlockedTrack, multiplayer };
 }
 
-export function resultsScreen(ctx, sum) {
-  const { game, router } = ctx;
+/** Nombre a mostrar: apodo en multijugador, si no el del personaje. */
+const racerName = (r) => r.name || getCharacter(r.characterId).name;
+
+export function resultsScreen(ctx, sum, { net = null } = {}) {
+  const { game } = ctx;
   const heads = ['¡Victoria!', '¡Segundo lugar!', '¡Tercer lugar!', 'Buena carrera', 'Sigue practicando', 'A la próxima'];
   const faces = (r) => ({ backgroundImage: `url(${getPortrait(game, r.characterId)})` });
   const pod = [sum.list[0], sum.list[1], sum.list[2]].filter(Boolean);
   const podOrder = [pod[1], pod[0], pod[2]].filter(Boolean); // 2º, 1º, 3º
   const podium = h('div', { class: 'cr-podium' }, podOrder.map((r) => h('div', { class: `cr-podium__col p${r.position}${r.isPlayer ? ' is-player' : ''}` },
     h('div', { class: 'cr-podium__face', style: faces(r) }),
-    h('div', { class: 'cr-podium__name cr-outline' }, getCharacter(r.characterId).name),
+    h('div', { class: 'cr-podium__name cr-outline' }, racerName(r)),
     h('div', { class: 'cr-podium__block' }, String(r.position)))));
 
   const rows = sum.list.map((r, i) => h('tr', { class: r.isPlayer ? 'is-player' : '', style: { '--i': String(i) } },
     h('td', {}, String(r.position)),
-    h('td', {}, h('img', { src: getPortrait(game, r.characterId), alt: '' }), getCharacter(r.characterId).name),
+    h('td', {}, h('img', { src: getPortrait(game, r.characterId), alt: '' }), racerName(r), r.bot && sum.multiplayer ? h('span', { class: 'cr-tag' }, 'IA') : null),
     h('td', {}, formatTime(r.time))));
 
   const totalEl = h('span', {}, '0');
@@ -72,13 +77,31 @@ export function resultsScreen(ctx, sum) {
   const nxt = nextTrack(sum.trackId);
   const nxtOpen = nxt && game.save.data.unlockedTracks.includes(nxt);
   const charId = game.save.data.selectedCharacter;
-  const btns = h('div', { class: 'cr-results__btns' },
+  const btns = h('div', { class: 'cr-results__btns' });
+  // multijugador: el anfitrión devuelve a todos a la sala; los invitados esperan o se van
+  const netButtons = () => {
+    if (net.isHost) {
+      const b = button('Volver a la sala', () => net.backToLobby(), { variant: 'green', icon: ICONS.next });
+      b.id = 'btn-lobby';
+      return [b];
+    }
+    const wait = button('Esperando al anfitrión…', null, { variant: 'ghost', sound: null });
+    wait.disabled = true;
+    wait.id = 'btn-wait';
+    const out = button('Salir de la sala', () => { ctx.closeNet(); ctx.exitRace('title'); }, { variant: 'danger', icon: ICONS.home, sound: 'uiBack' });
+    out.id = 'btn-leave';
+    return [wait, out];
+  };
+  const unsubs = [];
+  if (net) {
+    btns.replaceChildren(...netButtons());
+    unsubs.push(net.on('host', () => btns.replaceChildren(...netButtons())));
+  } else btns.replaceChildren(
     button('Reintentar', () => ctx.startRace(sum.trackId, ctx.lastCharacter ?? charId), { variant: 'primary', icon: ICONS.retry }),
     nxtOpen ? button('Siguiente', () => ctx.startRace(nxt, ctx.lastCharacter ?? charId), { variant: 'green', icon: ICONS.next })
       : button('Pistas', () => ctx.exitRace('tracks'), { variant: 'green', icon: ICONS.flag }),
     button('Tienda', () => ctx.exitRace('shop', { from: 'results' }), { variant: 'secondary', icon: ICONS.wrench }),
     button('Menú', () => ctx.exitRace('title'), { variant: 'ghost', icon: ICONS.home }));
-  btns.children[0].id = 'btn-retry';
 
   const el = h('div', { class: 'cr-screen cr-results cr-enter cr-dim' },
     h('div', { class: 'cr-results__left' },
@@ -91,9 +114,9 @@ export function resultsScreen(ctx, sum) {
         h('div', { class: 'cr-reward__lines' }, h('div', {}, `Puesto ${ordinal(sum.position)}: +${fmtNum(sum.placeReward)}`), h('div', {}, `Monedas recogidas: +${fmtNum(sum.coins)}`)),
         totalBox),
       badges, btns));
-  btns.querySelector('button').id = 'btn-retry';
+  if (!net) btns.querySelector('button').id = 'btn-retry';
 
   const stop = countUp(totalEl, 0, sum.total, 1400, () => {});
   const t = setTimeout(() => { totalBox.classList.add('pop'); totalEl.textContent = fmtNum(sum.total); }, 1500);
-  return { el, dispose() { stop(); clearTimeout(t); } };
+  return { el, dispose() { stop(); clearTimeout(t); unsubs.forEach((u) => u?.()); } };
 }

@@ -1,0 +1,136 @@
+// Multijugador en carrera: envía el estado de los karts locales (jugador y, en el anfitrión, bots)
+// y dibuja los karts remotos interpolados un instante en el pasado. No simula a los remotos.
+import * as THREE from 'three';
+
+const SEND_DT = 1 / 15;   // ~15 estados por segundo
+const DELAY = 0.12;       // s de retraso de interpolación (absorbe el jitter de la red)
+const MAX_EXTRA = 0.25;   // s máximos de extrapolación si dejan de llegar estados
+const BUF = 24;
+
+const r2 = (x) => Math.round(x * 100) / 100;
+const r4 = (x) => Math.round(x * 10000) / 10000;
+const _prev = new THREE.Vector3();
+
+/**
+ * @param {{racers:object[], net:import('../core/contracts.js').NetSession, start:import('../core/contracts.js').NetStartInfo}} o
+ * @param {{onGo:Function, onLaunch:Function, onFinish:Function, onResults:Function}} cb
+ */
+export function createNetSync({ racers, net, start }, cb) {
+  const raceId = start.raceId;
+  const byNet = new Map(racers.map((r) => [r.netId, r]));
+  const local = racers.filter((r) => !r.remote);
+  const remotes = racers.filter((r) => r.remote);
+  for (const r of remotes) r.net = { buf: [], offset: null, gone: false };
+  let clock = 0;
+  let sendAcc = SEND_DT;
+  let go = false;
+  const unsubs = [];
+
+  const fireGo = () => { if (!go) { go = true; cb.onGo(); } };
+
+  unsubs.push(net.on('go', (e) => { if (e?.raceId === raceId) fireGo(); }));
+  unsubs.push(net.on('state', (s) => {
+    if (s?.raceId !== raceId) return;
+    const r = byNet.get(s.id);
+    if (!r?.remote || r.net.gone || !Array.isArray(s.p) || !Array.isArray(s.q)) return;
+    const ts = Number.isFinite(s.ts) ? s.ts : clock;
+    // desfase reloj remoto -> local: el mínimo observado (menor latencia), que sube despacio si cambia
+    const off = clock - ts;
+    const n = r.net;
+    n.offset = n.offset == null || off < n.offset ? off : n.offset + (off - n.offset) * 0.02;
+    const last = n.buf[n.buf.length - 1];
+    if (last && ts <= last.ts) return; // fuera de orden
+    n.buf.push({
+      ts,
+      p: new THREE.Vector3(s.p[0], s.p[1], s.p[2]),
+      q: new THREE.Quaternion(s.q[0], s.q[1], s.q[2], s.q[3]).normalize(),
+      v: +s.v || 0, t: +s.t || 0, fl: s.fl | 0,
+    });
+    if (n.buf.length > BUF) n.buf.shift();
+  }));
+  unsubs.push(net.on('finish', (e) => {
+    if (e?.raceId !== raceId) return;
+    const r = byNet.get(e.id);
+    if (r?.remote && !r.kart.finished) cb.onFinish(r, e.time);
+  }));
+  unsubs.push(net.on('results', (res) => { if (res?.raceId === raceId) cb.onResults(res); }));
+  unsubs.push(net.on('left', (e) => {
+    // se fue un jugador: se ocultan su kart y, si era el anfitrión, sus bots (nadie más los simula)
+    for (const r of remotes) {
+      if (r.netId === e?.id || r.netId.startsWith(`${e?.id}-b`)) {
+        r.net.gone = true;
+        r.kart.finished = true;
+        r.kart.object3D.visible = false;
+      }
+    }
+  }));
+
+  function applyRemote(r, dt) {
+    const n = r.net;
+    const buf = n.buf;
+    if (n.gone || !buf.length) return;
+    const k = r.kart;
+    const rt = clock - n.offset - DELAY; // tiempo remoto a dibujar
+    _prev.copy(k.position);
+    let a = buf[0], b = null;
+    for (let i = buf.length - 1; i >= 0; i--) {
+      if (buf[i].ts <= rt) { a = buf[i]; b = buf[i + 1] ?? null; break; }
+    }
+    let s = a;
+    if (b) {
+      const u = (rt - a.ts) / Math.max(1e-4, b.ts - a.ts);
+      k.position.lerpVectors(a.p, b.p, u);
+      k.quaternion.slerpQuaternions(a.q, b.q, u);
+      k.t = a.t + (b.t - a.t) * u;
+      s = b;
+    } else if (buf.length >= 2 && rt > a.ts) {
+      // sin estado nuevo: extrapola poco con la última velocidad conocida
+      const p = buf[buf.length - 2];
+      const u = Math.min(rt - a.ts, MAX_EXTRA) / Math.max(1e-4, a.ts - p.ts);
+      k.position.copy(a.p).addScaledVector(_prev.subVectors(a.p, p.p), u);
+      k.quaternion.copy(a.q);
+      k.t = a.t;
+    } else {
+      k.position.copy(a.p);
+      k.quaternion.copy(a.q);
+      k.t = a.t;
+    }
+    if (dt > 0) k.velocity.subVectors(k.position, _prev).divideScalar(dt);
+    // la primera vez evita una velocidad enorme desde la posición de salida
+    if (!n.placed) { n.placed = true; k.velocity.set(0, 0, 0); }
+    k.speed = s.v;
+    k.drifting = !!(s.fl & 4);
+    k.boostTimer = s.fl & 8 ? 0.2 : 0;
+    k.grounded = !!(s.fl & 16);
+    if (s.fl & 1 && !r.launched) cb.onLaunch(r);
+  }
+
+  function sendAll() {
+    for (const r of local) {
+      const k = r.kart;
+      const fl = (r.launched ? 1 : 0) | (k.finished ? 2 : 0) | (k.drifting ? 4 : 0) | (k.boostTimer > 0 ? 8 : 0) | (k.grounded ? 16 : 0);
+      net.sendState({
+        raceId, id: r.netId, ts: r4(clock),
+        p: [r2(k.position.x), r2(k.position.y), r2(k.position.z)],
+        q: [r4(k.quaternion.x), r4(k.quaternion.y), r4(k.quaternion.z), r4(k.quaternion.w)],
+        v: r2(k.speed), t: r4(k.t), fl,
+      });
+    }
+  }
+
+  // la pista terminó de construirse; si el go ya ocurrió mientras cargaba, se arranca igual
+  net.sendLoaded(raceId);
+  if (net.goRaceId === raceId) queueMicrotask(fireGo);
+
+  return {
+    get go() { return go; },
+    update(dt) {
+      clock += dt;
+      for (const r of remotes) applyRemote(r, dt);
+      sendAcc += dt;
+      if (sendAcc >= SEND_DT) { sendAcc %= SEND_DT; sendAll(); }
+    },
+    sendFinish(r, time) { net.sendFinish(raceId, r.netId, time); },
+    dispose() { unsubs.forEach((u) => u()); },
+  };
+}

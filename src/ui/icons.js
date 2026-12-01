@@ -22,5 +22,8 @@ export const ICONS = {
   handling: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2.8"/><circle cx="12" cy="12" r="2.4" fill="currentColor"/><path d="M4 11.5c3-1.5 13-1.5 16 0M12 14.5V20.5" stroke="currentColor" stroke-width="2.8" fill="none" stroke-linecap="round"/></svg>`,
   boost: `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 6l7 6-7 6zM11 6l7 6-7 6z"/><rect x="19" y="5.5" width="2.6" height="13" rx="1.2" fill="currentColor"/></svg>`,
   check: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12.5l5 5L19.5 7" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  users: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.6" fill="currentColor"/><path fill="currentColor" d="M2 20c0-4 3.1-6.6 7-6.6s7 2.6 7 6.6z"/><circle cx="17" cy="9" r="2.8" fill="currentColor" opacity=".75"/><path fill="currentColor" opacity=".75" d="M17.6 20c0-2.4-.8-4.4-2.3-5.7 3.6-.6 6.7 1.7 6.7 5.7z"/></svg>`,
+  crown: `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 7l4.5 4L12 4l4.5 7L21 7l-2 12H5z"/></svg>`,
+  copy: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M16 5.5V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h.5" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>`,
   star: `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2.5l2.9 6 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.2 1.3-6.6-4.9-4.6 6.6-.8z"/></svg>`,
 };

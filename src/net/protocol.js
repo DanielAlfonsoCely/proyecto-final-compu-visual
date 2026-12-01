@@ -1,0 +1,155 @@
+// Validación de mensajes entrantes. Todo lo que llega por la red es no confiable:
+// se parsea con JSON.parse, se comprueban tipos y se recortan textos. Si algo no cuadra, null.
+
+import { CHARACTERS, TRACK_ORDER, RACERS_PER_RACE } from '../core/data.js';
+
+export const NAME_MAX = 14;
+const CHAR_IDS = new Set(CHARACTERS.map((c) => c.id));
+const TRACK_IDS = new Set(TRACK_ORDER);
+
+const isStr = (v, max = 64) => typeof v === 'string' && v.length > 0 && v.length <= max;
+const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+const isId = (v) => isStr(v, 40) && /^[A-Za-z0-9_-]+$/.test(v);
+
+export function cleanName(v, fallback = 'Piloto') {
+  if (typeof v !== 'string') return fallback;
+  // Sin caracteres de control; máximo 14.
+  const s = v.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, NAME_MAX);
+  return s || fallback;
+}
+
+export const validCharacter = (v) => typeof v === 'string' && CHAR_IDS.has(v);
+export const validTrack = (v) => typeof v === 'string' && TRACK_IDS.has(v);
+
+function cleanPlayer(p) {
+  if (!p || typeof p !== 'object' || !isId(p.id) || !isNum(p.joinedAt)) return null;
+  return {
+    id: p.id,
+    name: cleanName(p.name),
+    characterId: validCharacter(p.characterId) ? p.characterId : CHARACTERS[0].id,
+    isHost: p.isHost === true,
+    joinedAt: p.joinedAt,
+  };
+}
+
+function cleanSettings(s) {
+  if (!s || typeof s !== 'object' || !validTrack(s.trackId)) return null;
+  return { trackId: s.trackId, bots: s.bots === true };
+}
+
+function cleanSlots(list) {
+  if (!Array.isArray(list) || list.length === 0 || list.length > RACERS_PER_RACE) return null;
+  const out = [];
+  const seenSlot = new Set();
+  for (const s of list) {
+    if (!s || typeof s !== 'object' || !isId(s.id) || !Number.isInteger(s.slot)) return null;
+    if (s.slot < 0 || s.slot >= RACERS_PER_RACE || seenSlot.has(s.slot)) return null;
+    seenSlot.add(s.slot);
+    out.push({
+      id: s.id,
+      name: cleanName(s.name),
+      characterId: validCharacter(s.characterId) ? s.characterId : CHARACTERS[0].id,
+      bot: s.bot === true,
+      slot: s.slot,
+    });
+  }
+  return out;
+}
+
+function cleanVec(v, n) {
+  if (!Array.isArray(v) || v.length !== n) return null;
+  for (const x of v) if (!isNum(x)) return null;
+  return v.slice();
+}
+
+/** Parsea y valida. Devuelve el mensaje limpio o null. */
+export function parseMessage(raw) {
+  let m;
+  try {
+    m = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!m || typeof m !== 'object' || Array.isArray(m) || !isStr(m.type, 16) || !isId(m.from)) return null;
+  const base = { type: m.type, from: m.from };
+  if (m.to !== undefined) {
+    if (!isId(m.to)) return null;
+    base.to = m.to;
+  }
+
+  switch (m.type) {
+    case 'ping':
+    case 'leave':
+    case 'lobby':
+      return base;
+
+    case 'join':
+      return { ...base, name: cleanName(m.name), characterId: validCharacter(m.characterId) ? m.characterId : CHARACTERS[0].id };
+
+    case 'update': {
+      const out = { ...base };
+      if (m.name !== undefined) out.name = cleanName(m.name);
+      if (validCharacter(m.characterId)) out.characterId = m.characterId;
+      return out;
+    }
+
+    case 'reject':
+      return m.reason === 'full' ? { ...base, reason: 'full' } : null;
+
+    case 'roster': {
+      const settings = cleanSettings(m.settings);
+      if (!settings || !Array.isArray(m.players) || m.players.length > RACERS_PER_RACE + 2) return null;
+      if (m.phase !== 'lobby' && m.phase !== 'racing') return null;
+      const players = [];
+      for (const p of m.players) {
+        const c = cleanPlayer(p);
+        if (!c) return null;
+        if (!players.some((q) => q.id === c.id)) players.push(c);
+      }
+      const raceId = isId(m.raceId) ? m.raceId : null;
+      return { ...base, players, settings, phase: m.phase, raceId };
+    }
+
+    case 'start': {
+      const slots = cleanSlots(m.slots);
+      if (!isId(m.raceId) || !validTrack(m.trackId) || !slots) return null;
+      return { ...base, raceId: m.raceId, trackId: m.trackId, slots };
+    }
+
+    case 'loaded':
+    case 'go':
+      return isId(m.raceId) ? { ...base, raceId: m.raceId } : null;
+
+    case 'state': {
+      const p = cleanVec(m.p, 3);
+      const q = cleanVec(m.q, 4);
+      if (!isId(m.raceId) || !isId(m.id) || !p || !q || !isNum(m.v) || !isNum(m.t) || !Number.isInteger(m.fl)) return null;
+      return { ...base, raceId: m.raceId, id: m.id, p, q, v: m.v, t: Math.max(0, Math.min(1, m.t)), fl: m.fl };
+    }
+
+    case 'finish':
+      if (!isId(m.raceId) || !isId(m.id) || !isNum(m.time) || m.time < 0) return null;
+      return { ...base, raceId: m.raceId, id: m.id, time: m.time };
+
+    case 'results': {
+      if (!isId(m.raceId) || !Array.isArray(m.list) || m.list.length > RACERS_PER_RACE) return null;
+      const list = [];
+      for (const r of m.list) {
+        if (!r || typeof r !== 'object' || !isId(r.id) || !Number.isInteger(r.position)) return null;
+        if (r.time !== null && !isNum(r.time)) return null;
+        list.push({
+          id: r.id,
+          name: cleanName(r.name),
+          characterId: validCharacter(r.characterId) ? r.characterId : CHARACTERS[0].id,
+          bot: r.bot === true,
+          position: r.position,
+          time: r.time,
+        });
+      }
+      return { ...base, raceId: m.raceId, list };
+    }
+
+    default:
+      return null;
+  }
+}

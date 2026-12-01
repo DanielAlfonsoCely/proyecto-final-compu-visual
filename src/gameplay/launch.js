@@ -121,7 +121,7 @@ export function createLaunch(ctx) {
     const player = racers[0];
     // karts en la plataforma elevada
     for (const r of racers) {
-      if (!r.launched && r !== player) r.kart.position.copy(r.base).y += H;
+      if (!r.launched && r !== player && !r.remote) r.kart.position.copy(r.base).y += H;
     }
     if (!player.launched) {
       aim += (-steer * MAX_YAW - aim) * Math.min(1, dt * 8);
@@ -158,7 +158,7 @@ export function createLaunch(ctx) {
     // IA (y jugador en autopiloto)
     if (self.go) {
       for (const r of racers) {
-        if (r.launched || (r === player && playerHuman)) continue;
+        if (r.launched || r.remote || (r === player && playerHuman)) continue;
         if (clock - goTime >= r.launchAt) doLaunch(r, r.launchPower, ratingFor(r.launchPower));
       }
     }
@@ -170,6 +170,14 @@ export function createLaunch(ctx) {
       }
       if (c.alive && !c.cat.update(dt)) { scene.remove(c.holder); c.alive = false; }
     }
+  };
+
+  /** Kart remoto (multijugador) que salió en su equipo: solo se suelta la catapulta. */
+  self.release = (r) => {
+    if (r.launched) return;
+    r.launched = true;
+    cats[r.index].cat.release();
+    cats[r.index].sink = 0.001;
   };
 
   self.dispose = () => {

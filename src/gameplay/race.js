@@ -14,6 +14,7 @@ import { createPowers } from './powers.js';
 import { createAI } from './ai.js';
 import { createFx } from './fx.js';
 import { sortRacers, estimateTimes } from './standings.js';
+import { createNetSync } from './netsync.js';
 
 const STEP = 1 / 30;           // sub-paso máximo de simulación
 const FINISH_T = 0.9999;
@@ -29,9 +30,11 @@ const THEME_NAME = { pico: 'snow', selva: 'jungle', canon: 'volcano' };
 
 /**
  * @param {import('../core/game.js').Game} game
- * @param {{trackId:string, characterId:string}} opts
+ * @param {{trackId:string, characterId:string, net?:object, start?:object}} opts
+ *   net/start: multijugador (NetSession y NetStartInfo de src/net). Sin ellos, carrera contra la IA.
  */
-export function createRace(game, { trackId, characterId }) {
+export function createRace(game, { trackId, characterId, net = null, start = null }) {
+  const mp = net && start ? start : null;
   const tune = globalThis.__tune ?? {}; // solo para pruebas de balance: {rubber, aiScale}
   const scene = new THREE.Scene();
   const env = createEnvironment(THEME_NAME[trackId] ?? 'snow');
@@ -54,11 +57,24 @@ export function createRace(game, { trackId, characterId }) {
   const pu = game.save.getUpgrades(characterId);
   const playerLevel = (pu.engine + pu.accel + pu.handling + pu.boost) / 4;
   const aiCap = playerLevel + (tune.catchup ?? AI_CATCHUP);
-  const racers = [characterId, ...rivals.map((r) => r.id)].map((cid, i) => {
-    const spawn = grid[RACERS_PER_RACE - 1 - i]; // el jugador sale atrás
+  // corredores: kind 'player' (este equipo), 'ai' (simulado aquí) o 'remote' (llega por la red)
+  let entries;
+  if (mp) {
+    const me = mp.slots.find((s) => s.id === net.selfId);
+    entries = [me, ...mp.slots.filter((s) => s !== me)].map((s) => ({
+      cid: s === me ? characterId : s.characterId, slot: s.slot, netId: s.id, name: s.name,
+      kind: s === me ? 'player' : s.bot && net.isHost ? 'ai' : 'remote',
+    }));
+  } else {
+    // el jugador sale atrás
+    entries = [characterId, ...rivals.map((r) => r.id)].map((cid, i) => ({ cid, slot: RACERS_PER_RACE - 1 - i, kind: i === 0 ? 'player' : 'ai' }));
+  }
+  const racers = entries.map((e, i) => {
+    const cid = e.cid;
+    const spawn = grid[e.slot];
     const level = range[0] + Math.floor(Math.random() * (range[1] - range[0] + 1));
     const kart = createKart({
-      id: i === 0 ? 'player' : `ai${i}`,
+      id: i === 0 ? 'player' : e.kind === 'remote' ? `net${i}` : `ai${i}`,
       characterId: cid,
       stats: statsWithUpgrades(i === 0 ? game.save.getUpgrades(characterId) : upgradesAtLevel(Math.min(aiCap, level * (tune.aiScale ?? AI_LEVEL_SCALE[trackId] ?? 0.7)))),
       position: spawn.position,
@@ -70,6 +86,9 @@ export function createRace(game, { trackId, characterId }) {
     scene.add(kart.object3D);
     kart.update(1e-4, idle, track); // apoya el kart en el suelo antes de crear la catapulta
     const r = makeRacer(kart, i, i === 0);
+    r.remote = e.kind === 'remote';
+    r.netId = e.netId ?? null;
+    r.name = e.name ?? null;
     r.base.copy(kart.position);
     r.launchAt = Math.random() * 0.25;
     r.aim = (Math.random() - 0.5) * 0.3;
@@ -94,6 +113,7 @@ export function createRace(game, { trackId, characterId }) {
 
   // --- estado de la carrera ---
   let phase = 'countdown';       // 'countdown' | 'racing' | 'finished'
+  let waiting = !!mp;            // multijugador: esperando el 'go' de la sala
   let raceTime = 0;
   let finishedCount = 0;
   let graceT = 0;
@@ -107,7 +127,8 @@ export function createRace(game, { trackId, characterId }) {
   const api = {
     scene, track, karts, player: player.kart,
     autopilot: new URLSearchParams(globalThis.location?.search ?? '').get('autopilot') === '1',
-    get phase() { return phase; },
+    get phase() { return waiting ? 'waiting' : phase; },
+    multiplayer: !!mp,
     get raceTime() { return raceTime; },
     pause(p) {
       paused = !!p;
@@ -155,7 +176,35 @@ export function createRace(game, { trackId, characterId }) {
     k.slowDown(0.3, 99);
     game.events.emit(EVENTS.FINISH, { kartId: r.id, position: r.finishOrder, time: raceTime });
     if (r === player) { phase = 'finished'; graceT = 0; }
+    if (sync && !r.remote) sync.sendFinish(r, raceTime);
   }
+
+  // --- multijugador ---
+  const sync = mp ? createNetSync({ racers, net, start: mp }, {
+    onGo() { waiting = false; },
+    onLaunch(r) { launch.release(r); },
+    onFinish(r, time) {
+      r.kart.finished = true;
+      r.finishOrder = ++finishedCount;
+      r.finishTime = time;
+    },
+    onResults(res) {
+      if (ended) return;
+      ended = true;
+      const results = res.list.map((x) => {
+        const r = racers.find((o) => o.netId === x.id);
+        return {
+          kartId: r?.id ?? x.id, characterId: x.characterId, position: x.position, time: x.time,
+          isPlayer: x.id === net.selfId, name: x.name, bot: x.bot,
+        };
+      });
+      const me = results.find((x) => x.isPlayer);
+      game.events.emit(EVENTS.RACE_END, {
+        results, coinsCollected: player.coins, multiplayer: true,
+        reward: (PLACE_REWARDS[(me?.position ?? results.length) - 1] ?? 0) + player.coins,
+      });
+    },
+  }) : null;
 
   function endRace() {
     if (ended) return;
@@ -192,12 +241,12 @@ export function createRace(game, { trackId, characterId }) {
 
     // controles
     for (const r of racers) {
-      if (r === player && human && !r.kart.finished) continue;
+      if (r.remote || (r === player && human && !r.kart.finished)) continue;
       ai.control(r, h, raceTime, r.controls);
     }
     // rubber-banding de la IA respecto al jugador
     for (const r of racers) {
-      if (r === player) continue;
+      if (r === player || r.remote) continue;
       const d = (r.kart.t - player.kart.t) * L; // + = va por delante del jugador
       const rb = d > 0 ? -Math.min(1, d / RUBBER_DIST) * RUBBER_SLOW : Math.min(1, -d / RUBBER_DIST) * RUBBER_FAST;
       const target = player.kart.finished ? 0 : rb * (tune.rubber ?? 1);
@@ -207,30 +256,31 @@ export function createRace(game, { trackId, characterId }) {
     }
     // objetos y poderes por input
     for (const r of racers) {
-      if (r.kart.finished) continue;
+      if (r.kart.finished || r.remote) continue;
       const c = r.controls;
       if (c.useItem) items.use(r);
       if (c.usePower) powers.use(r);
       powers.charge(r, h);
     }
-    for (const r of racers) r.kart.update(h, r.controls, track);
+    for (const r of racers) if (!r.remote) r.kart.update(h, r.controls, track);
     // choques kart-kart (una vez por par)
     for (let i = 0; i < racers.length; i++) {
       const a = racers[i].kart;
-      if (a.finished) continue;
+      if (a.finished || racers[i].remote) continue;
       for (let j = i + 1; j < racers.length; j++) {
         const b = racers[j].kart;
-        if (!b.finished) a.collideWith(b);
+        if (!b.finished && !racers[j].remote) a.collideWith(b);
       }
     }
-    for (const r of racers) items.collect(r, h);
+    for (const r of racers) if (!r.remote) items.collect(r, h);
     items.update(h);
     powers.update(h);
 
     // meta
     if (phase === 'racing' || phase === 'finished') {
-      for (const r of racers) if (!r.kart.finished && !r.kart.frozen && r.kart.t >= FINISH_T) finishKart(r);
+      for (const r of racers) if (!r.remote && !r.kart.finished && !r.kart.frozen && r.kart.t >= FINISH_T) finishKart(r);
     }
+    if (mp) return; // en multijugador el anfitrión cierra la carrera (evento 'results')
     if (phase === 'finished' && !ended) {
       graceT += h;
       if (graceT >= GRACE || finishedCount >= racers.length) endRace();
@@ -243,9 +293,14 @@ export function createRace(game, { trackId, characterId }) {
     if (paused || dt <= 0) return;
     if (engineOff) engineOff = false;
     const human = !api.autopilot;
-    const n = Math.max(1, Math.ceil(dt / STEP));
-    const h = dt / n;
-    for (let i = 0; i < n; i++) step(h, i === 0, human);
+    if (waiting) {
+      launch.update(0, false, human, 0); // karts sobre la catapulta, sin cuenta regresiva
+    } else {
+      const n = Math.max(1, Math.ceil(dt / STEP));
+      const h = dt / n;
+      for (let i = 0; i < n; i++) step(h, i === 0, human);
+    }
+    sync?.update(dt);
 
     sortRacers(order);
 
@@ -296,6 +351,7 @@ export function createRace(game, { trackId, characterId }) {
   api.getStandings = () => order.map((r) => ({
     kartId: r.id, characterId: r.kart.characterId, position: r.position, t: r.kart.t,
     finished: r.kart.finished, time: r.finishOrder ? r.finishTime : null, isPlayer: r === player,
+    name: r.name, remote: !!r.remote,
   }));
 
   api.getPlayerState = () => ({
@@ -317,6 +373,7 @@ export function createRace(game, { trackId, characterId }) {
   });
 
   api.dispose = () => {
+    sync?.dispose();
     audio.setEngine(null);
     launch.dispose();
     items.dispose();

@@ -191,3 +191,97 @@ export const EVENTS = {
   RACE_END: 'race:end',              // ({results:[{kartId, characterId, position, time, isPlayer}], coinsCollected, reward})
   PAUSE: 'game:pause',               // ({paused})
 };
+
+// ============================================================================
+// MULTIJUGADOR (src/net). Sin servidor: brokers MQTT públicos (wss) o BroadcastChannel (?net=local).
+// Cada cliente simula SOLO su kart (y el anfitrión, además, los bots). Los demás se dibujan
+// interpolados a partir de los estados que llegan. No hay choques ni objetos entre jugadores (v1).
+// ============================================================================
+
+/**
+ * Jugador en la sala.
+ * @typedef {Object} NetPlayer
+ * @property {string} id           id único de sesión (8 caracteres)
+ * @property {string} name         apodo (máx. 14 caracteres)
+ * @property {string} characterId
+ * @property {boolean} isHost
+ * @property {number} joinedAt     orden de llegada (para elegir nuevo anfitrión)
+ */
+
+/**
+ * Ajustes de la sala (los cambia solo el anfitrión).
+ * @typedef {Object} NetSettings
+ * @property {string} trackId      'pico'|'selva'|'canon'
+ * @property {boolean} bots        rellenar los puestos libres con IA (la simula el anfitrión)
+ */
+
+/**
+ * Datos de largada que el anfitrión difunde con "Iniciar carrera".
+ * @typedef {Object} NetStartInfo
+ * @property {string} raceId
+ * @property {string} trackId
+ * @property {{id:string, name:string, characterId:string, bot:boolean, slot:number}[]} slots
+ *   slot = índice en track.spawnGrid(RACERS_PER_RACE) (0 = adelante). Humanos atrás, bots adelante.
+ *   Los bots tienen id `${hostId}-b${n}` y bot=true.
+ */
+
+/**
+ * Estado de un kart que viaja por la red (~15 por segundo). Gameplay lo arma y lo lee; net lo
+ * transporta sin mirarlo, salvo `id`, `raceId` y `t` (para estimar puestos de los que no terminan).
+ * @typedef {Object} NetKartState
+ * @property {string} raceId
+ * @property {string} id           id del jugador o del bot
+ * @property {number[]} p          posición [x,y,z]
+ * @property {number[]} q          cuaternión [x,y,z,w]
+ * @property {number} v            rapidez m/s
+ * @property {number} t            progreso 0..1
+ * @property {number} fl           bits: 1 lanzado, 2 terminado, 4 derrapando, 8 boost, 16 en el suelo
+ */
+
+/**
+ * Resultado final que difunde el anfitrión.
+ * @typedef {Object} NetResults
+ * @property {string} raceId
+ * @property {{id:string, name:string, characterId:string, bot:boolean, position:number, time:number|null}[]} list
+ *   ordenada: terminados por tiempo, luego no terminados por último t conocido (time = null).
+ */
+
+/**
+ * Sesión de red. La crea `createNetSession({mode, name, characterId})` de src/net.
+ * mode: 'mqtt' (por defecto) | 'local' (BroadcastChannel entre pestañas del mismo navegador).
+ * @typedef {Object} NetSession
+ * @property {string} selfId
+ * @property {string|null} code               código de sala (5 letras) o null fuera de sala
+ * @property {boolean} isHost
+ * @property {NetPlayer[]} players
+ * @property {NetSettings} settings
+ * @property {'lobby'|'racing'} phase
+ * @property {NetStartInfo|null} currentRace  largada en curso (null en el lobby)
+ * @property {() => Promise<string>} createRoom          conecta, crea la sala y queda de anfitrión; resuelve el código
+ * @property {(code:string) => Promise<void>} joinRoom   rechaza con Error('not_found'|'full'|'network')
+ * @property {() => void} leave                          sale de la sala y cierra la conexión
+ * @property {(name:string) => void} setName
+ * @property {(characterId:string) => void} setCharacter
+ * @property {(s:Partial<NetSettings>) => void} setSettings   solo anfitrión
+ * @property {() => void} startRace                           solo anfitrión, en el lobby
+ * @property {(raceId:string) => void} sendLoaded             la pista terminó de construirse
+ * @property {(s:NetKartState) => void} sendState             gameplay limita a ~15 Hz
+ * @property {(raceId:string, id:string, time:number) => void} sendFinish  id = propio o de un bot (anfitrión)
+ * @property {() => void} backToLobby                         solo anfitrión: phase = 'lobby' para todos
+ * @property {(event:NetEvent, fn:Function) => () => void} on  devuelve desuscribir
+ */
+
+/**
+ * Eventos de NetSession (payload entre paréntesis):
+ *  'roster'  ({players, settings, phase})   cambios en la sala
+ *  'host'    ({id, name})                   cambió el anfitrión (el anterior se fue)
+ *  'start'   (NetStartInfo)                 todos (incluido el anfitrión) arrancan a cargar la pista
+ *  'go'      ({raceId})                     todos cargaron (o pasaron 8 s): empieza la cuenta 3-2-1
+ *  'state'   (NetKartState)                 estados de otros (nunca los propios)
+ *  'finish'  ({raceId, id, time})
+ *  'results' (NetResults)                   fin de carrera para todos
+ *  'left'    ({id, name})                   un jugador salió o se cayó
+ *  'lobby'   ()                             el anfitrión volvió al lobby
+ *  'error'   ({message})                    se perdió la conexión
+ * @typedef {'roster'|'host'|'start'|'go'|'state'|'finish'|'results'|'left'|'lobby'|'error'} NetEvent
+ */
