@@ -3,6 +3,7 @@
 import { h, button, formatTime, replayAnim } from './dom.js';
 import { ICONS } from './icons.js';
 import { EVENTS } from '../core/contracts.js';
+import { RACE_EVENTS } from '../gameplay/events.js';
 import { itemInfo, characterInfo, POWER_ICONS } from './meta.js';
 import { getPortrait } from './portraits.js';
 import { CHARACTERS } from '../core/data.js';
@@ -36,6 +37,12 @@ export function createHud(game, race, { characterId, touch }) {
   const pos = h('div', { class: 'cr-pos' }, posN, h('div', { class: 'cr-pos__t' }, `/${total}`));
   const timerTxt = h('span', {}, '0:00.00');
   const timer = h('div', { class: 'cr-timer' }, h('span', { html: ICONS.clock, style: { display: 'inline-flex' } }), timerTxt);
+  // vueltas (solo en circuitos): "Vuelta 2/3" y el tiempo de la vuelta actual
+  const loop = !!race.track?.loop;
+  const laps = race.track?.laps ?? 1;
+  const lapN = h('span', { class: 'cr-lap__n' }, `1/${laps}`);
+  const lapTime = h('span', { class: 'cr-lap__t' }, '0:00.00');
+  const lapEl = h('div', { class: 'cr-lap', style: loop ? {} : { display: 'none' } }, h('span', { class: 'cr-lap__k' }, 'Vuelta'), lapN, lapTime);
   const coinsNum = h('span', {}, '0');
   const coinsEl = h('div', { class: 'cr-coins cr-hud-coins' }, h('span', { html: ICONS.coin, style: { display: 'inline-flex' } }), coinsNum);
   const pauseBtn = button(null, () => hud.onPause?.(), { variant: 'ghost', icon: ICONS.pause, cls: 'cr-btn--round cr-hud-pause', title: 'Pausa', sound: 'uiBack' });
@@ -84,7 +91,7 @@ export function createHud(game, race, { characterId, touch }) {
 
   const tc = touch ? createTouchControls(game, { info }) : null;
   const tuto = createTutorial(game, { touch });
-  const el = h('div', { class: `cr-hud${touch ? ' touch' : ''}` }, tc?.el, tuto?.el, pos, timer, prog, coinsEl, coinPop, pauseBtn, sp.el, slots, launch, center, popups);
+  const el = h('div', { class: `cr-hud${touch ? ' touch' : ''}` }, tc?.el, tuto?.el, pos, timer, lapEl, prog, coinsEl, coinPop, pauseBtn, sp.el, slots, launch, center, popups);
 
   // ---- utilidades
   function say(text, cls = '') {
@@ -116,10 +123,18 @@ export function createHud(game, race, { characterId, touch }) {
   on(EVENTS.TRICK, (p) => { if (mine(p)) popup(p.success ? '¡Truco!' : 'Truco fallido', p.success ? 'gold' : 'red', true); });
   on(EVENTS.HIT, (p) => { if (mine(p) && p.by !== 'wall') popup('¡Golpe!', 'red'); });
   on(EVENTS.FINISH, (p) => { if (mine(p)) say('¡META!', 'finish'); });
+  on(RACE_EVENTS.LAP, (p) => {
+    if (!mine(p)) return;
+    if (p.final) say('¡ÚLTIMA VUELTA!', 'lap final');
+    else say(`VUELTA ${p.lap}/${p.laps}`, 'lap');
+    popup(`Vuelta: ${formatTime(p.lapTime)}`, p.lapTime <= p.bestLap ? 'gold' : 'blue', true);
+  });
+  on(RACE_EVENTS.RESCUE, (p) => { if (mine(p) && p.phase === 'fall') popup('¡Al vacío!', 'red'); });
 
   // ---- actualización por frame
   let lastPos = 0, lastCoins = -1, lastItem = '', lastTime = '', lastKmh = -1;
   let lastReady = null, lastCharge = -1;
+  let lastLap = '', lastLapTime = '';
   function update() {
     const s = race.getPlayerState();
     const p = race.player;
@@ -138,6 +153,12 @@ export function createHud(game, race, { characterId, touch }) {
     const t = s.time ?? 0;
     const tt = formatTime(t);
     if (tt !== lastTime) { lastTime = tt; timerTxt.textContent = tt; }
+    if (loop) {
+      const ln = `${s.lap ?? 1}/${laps}`;
+      if (ln !== lastLap) { lastLap = ln; lapN.textContent = ln; replayAnim(lapEl, 'bump'); }
+      const lt = formatTime(s.lapTime ?? 0);
+      if (lt !== lastLapTime) { lastLapTime = lt; lapTime.textContent = lt; }
+    }
 
     // monedas
     const coins = s.coins ?? 0;
@@ -166,7 +187,7 @@ export function createHud(game, race, { characterId, touch }) {
     const prog01 = Math.min(1, Math.max(0, s.progress ?? 0));
     fill.style.width = `${prog01 * 100}%`;
     for (const d of dots) {
-      const tv = Math.min(1, d.k.t ?? 0);
+      const tv = loop ? Math.min(1, Math.max(0, (d.k.progress ?? 0) / laps)) : Math.min(1, d.k.t ?? 0);
       if (Math.abs(tv - d.last) > 0.0015) { d.last = tv; d.d.style.left = `calc((100% - 24px) * ${tv})`; }
     }
 

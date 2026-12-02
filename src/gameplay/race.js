@@ -13,7 +13,9 @@ import { createItems } from './items.js';
 import { createPowers } from './powers.js';
 import { createAI } from './ai.js';
 import { createFx } from './fx.js';
-import { sortRacers, estimateTimes } from './standings.js';
+import { sortRacers, estimateTimes, progressOf } from './standings.js';
+import { createRescueBubbles } from './rescue.js';
+import { RACE_EVENTS } from './events.js';
 import { createNetSync } from './netsync.js';
 
 const STEP = 1 / 30;           // sub-paso máximo de simulación
@@ -47,6 +49,8 @@ export function createRace(game, { trackId, characterId, net = null, start = nul
   const fx = createFx(models);
   const dustColor = THEME_DUST[track.theme] ?? 0xd9c8a9;
   const L = track.length;
+  const LAPS = track.laps ?? 1;
+  const finishAt = track.loop ? LAPS : FINISH_T; // progreso que cuenta como meta
 
   // --- karts y corredores ---
   // rivales al azar entre los demás personajes
@@ -106,6 +110,12 @@ export function createRace(game, { trackId, characterId, net = null, start = nul
   cam.snap(player.kart);
 
   const ctx = { game, track, scene, models, particles, racers, cam };
+  const bubbles = createRescueBubbles(scene, track.theme, racers);
+  // vueltas: inicio de la vuelta actual y mejor vuelta de cada corredor
+  for (const r of racers) { r.lap = 1; r.lapStart = 0; r.bestLap = null; r.lastLap = null; }
+  let rescueCam = null; // cámara propia mientras el jugador cae y vuela en la burbuja
+  let rescueSnap = false;
+  const _camT = new THREE.Vector3();
   const launch = createLaunch(ctx);
   const items = createItems(ctx);
   const powers = createPowers(ctx);
@@ -166,6 +176,12 @@ export function createRace(game, { trackId, characterId, net = null, start = nul
         if (r.isPlayer) cam.shake(0.35);
       } else if (type === 'boostPad') {
         particles.emit('boostFlame', k.position, { count: 6, direction: k.forward });
+      } else if (type === 'rescue' || type === 'rescueCatch' || type === 'rescuePop' || type === 'rescueEnd') {
+        const phase = type === 'rescue' ? 'fall' : type === 'rescueCatch' ? 'catch' : type === 'rescuePop' ? 'pop' : 'end';
+        if (phase === 'catch') particles.emit('itemBox', k.position, { count: r.isPlayer ? 18 : 6 });
+        if (phase === 'pop') particles.emit('hit', k.position, { count: r.isPlayer ? 18 : 8, color: 0xd8f4ff });
+        if (phase === 'end') particles.emit('landing', k.position, { color: dustColor, scale: 0.8 });
+        game.events.emit(RACE_EVENTS.RESCUE, { kartId: r.id, phase, t: k.t });
       }
     };
   }
@@ -177,6 +193,18 @@ export function createRace(game, { trackId, characterId, net = null, start = nul
     k.slowFactor = 0;
     k.slowTimer = 99;
     k.boostTimer = 0;
+  }
+
+  /** Vuelta nueva: guarda tiempos y avisa (la meta la decide finishKart). */
+  function checkLap(r) {
+    const lap = Math.min(LAPS + 1, r.kart.lap);
+    if (lap <= r.lap) return;
+    const lapTime = raceTime - r.lapStart;
+    r.lap = lap;
+    r.lapStart = raceTime;
+    r.lastLap = lapTime;
+    if (r.bestLap == null || lapTime < r.bestLap) r.bestLap = lapTime;
+    if (lap <= LAPS) game.events.emit(RACE_EVENTS.LAP, { kartId: r.id, lap, laps: LAPS, lapTime, bestLap: r.bestLap, final: lap === LAPS });
   }
 
   function finishKart(r) {
@@ -192,7 +220,7 @@ export function createRace(game, { trackId, characterId, net = null, start = nul
   }
 
   // --- multijugador ---
-  const sync = mp ? createNetSync({ racers, net, start: mp }, {
+  const sync = mp ? createNetSync({ racers, net, start: mp, loop: !!track.loop }, {
     onGo() { waiting = false; },
     onLaunch(r) { launch.release(r); },
     onFinish(r, time) {
@@ -212,7 +240,7 @@ export function createRace(game, { trackId, characterId, net = null, start = nul
       });
       const me = results.find((x) => x.isPlayer);
       game.events.emit(EVENTS.RACE_END, {
-        results, coinsCollected: player.coins, multiplayer: true,
+        results, coinsCollected: player.coins, multiplayer: true, bestLap: player.bestLap,
         reward: (PLACE_REWARDS[(me?.position ?? results.length) - 1] ?? 0) + player.coins,
       });
     },
@@ -222,13 +250,13 @@ export function createRace(game, { trackId, characterId, net = null, start = nul
     if (ended) return;
     ended = true;
     sortRacers(order);
-    const times = estimateTimes(order, raceTime, L);
+    const times = estimateTimes(order, raceTime, L, LAPS);
     const results = order.map((r, i) => ({
       kartId: r.id, characterId: r.kart.characterId, position: i + 1, time: times[i], isPlayer: r === player,
     }));
     const pos = player.position;
     game.events.emit(EVENTS.RACE_END, {
-      results, coinsCollected: player.coins,
+      results, coinsCollected: player.coins, bestLap: player.bestLap,
       reward: (PLACE_REWARDS[pos - 1] ?? 0) + player.coins,
     });
   }
@@ -259,7 +287,7 @@ export function createRace(game, { trackId, characterId, net = null, start = nul
     // rubber-banding de la IA respecto al jugador
     for (const r of racers) {
       if (r === player || r.remote) continue;
-      const d = (r.kart.t - player.kart.t) * L; // + = va por delante del jugador
+      const d = (progressOf(r) - progressOf(player)) * L; // + = va por delante del jugador
       const rb = d > 0 ? -Math.min(1, d / RUBBER_DIST) * RUBBER_SLOW : Math.min(1, -d / RUBBER_DIST) * RUBBER_FAST;
       const target = player.kart.finished ? 0 : rb * (tune.rubber ?? 1);
       r.rubber += (target - r.rubber) * Math.min(1, h * 0.8);
@@ -294,7 +322,11 @@ export function createRace(game, { trackId, characterId, net = null, start = nul
 
     // meta
     if (phase === 'racing' || phase === 'finished') {
-      for (const r of racers) if (!r.remote && !r.kart.finished && !r.kart.frozen && r.kart.t >= FINISH_T) finishKart(r);
+      for (const r of racers) {
+        if (r.remote || r.kart.finished || r.kart.frozen) continue;
+        if (track.loop) checkLap(r);
+        if (progressOf(r) >= finishAt) finishKart(r);
+      }
     }
     if (mp) return; // en multijugador el anfitrión cierra la carrera (evento 'results')
     if (phase === 'finished' && !ended) {
@@ -330,6 +362,7 @@ export function createRace(game, { trackId, characterId, net = null, start = nul
       }
     }
     fx.update(dt, time);
+    bubbles.update(dt, time);
     track.update(dt, time);
     env.update(dt, game.camera.position);
     particles.update(dt);
@@ -340,7 +373,25 @@ export function createRace(game, { trackId, characterId, net = null, start = nul
       const p = player.kart.position;
       game.camera.position.set(p.x + Math.cos(orbit) * 9, p.y + 3.6, p.z + Math.sin(orbit) * 9);
       game.camera.lookAt(p.x, p.y + 1, p.z);
+    } else if (player.kart.rescue?.active && (player.kart.rescue.phase === 'fall' || player.kart.rescue.phase === 'catch')) {
+      // rescate: la cámara se queda arriba mirando caer al kart
+      if (!rescueCam) rescueCam = game.camera.position.clone();
+      game.camera.position.copy(rescueCam);
+      const p = player.kart.position;
+      game.camera.lookAt(p.x, p.y + 0.8, p.z);
+    } else if (player.kart.rescue?.active) {
+      // vuelo de la burbuja: cámara alta detrás, siguiéndola con suavidad
+      const k = player.kart;
+      if (!rescueCam) rescueCam = game.camera.position.clone();
+      _camT.copy(k.position).addScaledVector(k.forward, -10);
+      _camT.y = k.position.y + 6;
+      rescueCam.lerp(_camT, 1 - Math.exp(-5 * dt));
+      game.camera.position.copy(rescueCam);
+      game.camera.lookAt(k.position.x, k.position.y + 0.8, k.position.z);
+      rescueSnap = true;
     } else {
+      rescueCam = null;
+      if (rescueSnap) { rescueSnap = false; cam.snap(player.kart); }
       if (typeof cam.setLookBack === 'function') cam.setLookBack(lookBack && !player.kart.finished);
       cam.follow(player.kart, dt);
     }
@@ -366,6 +417,7 @@ export function createRace(game, { trackId, characterId, net = null, start = nul
 
   api.getStandings = () => order.map((r) => ({
     kartId: r.id, characterId: r.kart.characterId, position: r.position, t: r.kart.t,
+    progress: progressOf(r), lap: Math.min(LAPS, r.lap), bestLap: r.bestLap,
     finished: r.kart.finished, time: r.finishOrder ? r.finishTime : null, isPlayer: r === player,
     name: r.name, remote: !!r.remote,
   }));
@@ -385,7 +437,14 @@ export function createRace(game, { trackId, characterId, net = null, start = nul
     launched: player.launched,
     reward: (PLACE_REWARDS[player.position - 1] ?? 0) + player.coins, // provisional
     speedKmh: Math.round(player.kart.speed * 3.6),
-    progress: player.kart.t,
+    progress: track.loop ? Math.max(0, progressOf(player)) / LAPS : player.kart.t,
+    // vueltas (en pistas abiertas laps = 1)
+    lap: Math.min(LAPS, player.lap),
+    laps: LAPS,
+    lapTime: phase === 'countdown' ? 0 : (player.kart.finished ? player.lastLap ?? 0 : raceTime - player.lapStart),
+    lastLap: player.lastLap,
+    bestLap: player.bestLap,
+    rescuing: !!player.kart.rescue?.active,
   });
 
   api.dispose = () => {
@@ -395,6 +454,7 @@ export function createRace(game, { trackId, characterId, net = null, start = nul
     items.dispose();
     powers.dispose();
     fx.dispose();
+    bubbles.dispose();
     models.dispose();
     particles.dispose();
     env.dispose?.();

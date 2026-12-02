@@ -58,11 +58,15 @@ export function findRespawnT(track, fromT) {
   if (s.hasGround && s.segmentType !== 'jump') return fromT;
   let seenGap = !s.hasGround;
   for (let i = 1; i <= 150; i++) {
-    const t = fromT + i * step;
-    if (t >= 1) break;
+    let t = fromT + i * step;
+    if (track.loop) t -= Math.floor(t); // circuito: da la vuelta
+    else if (t >= 1) break;
     s = track.sample(t);
     if (!s.hasGround) seenGap = true;
-    else if (seenGap) return Math.min(0.999, t + C.RESPAWN_AFTER_GAP / track.length);
+    else if (seenGap) {
+      const tr = t + C.RESPAWN_AFTER_GAP / track.length;
+      return track.loop ? tr - Math.floor(tr) : Math.min(0.999, tr);
+    }
     else if (s.segmentType !== 'jump') return t;
   }
   return fromT;
@@ -92,6 +96,9 @@ export function createKart({ id, characterId, stats, position, quaternion }) {
   let kartHitCooldown = 0;
   let lastValidT = 0;
   let settled = false;
+  let rescue = null;            // rescate en curso (ver startRescue)
+  const rescFrom = new THREE.Vector3(), rescCtrl = new THREE.Vector3(), rescCtrl2 = new THREE.Vector3(), rescTo = new THREE.Vector3();
+  const rescHover = new THREE.Vector3(), rescNormal = new THREE.Vector3();
   let sample = null;            // última muestra de pista (frame anterior)
   const groundNormal = new THREE.Vector3(0, 1, 0).applyQuaternion(quaternion);
   const upVis = groundNormal.clone();
@@ -124,11 +131,19 @@ export function createKart({ id, characterId, stats, position, quaternion }) {
     groundHeight: position.y,
     trickProgress: 0,                        // 0..1 durante el truco
     trickRoll: 0,                            // ángulo de barrel roll actual (rad)
-    respawnTimer: 0,                         // > 0: esperando para salir tras caer al vacío
+    respawnTimer: 0,                         // > 0: esperando para salir tras caer al vacío (también durante el rescate)
+    progress: 0,                             // progreso continuo en vueltas (lap - 1 + t); baja si va en reversa
+    lap: 1,                                  // vuelta actual (1..track.laps)
+    graceTimer: 0,                           // s inmune a golpes tras un rescate
+    /** Rescate tras caerse: phase '' | 'fall' | 'catch' | 'fly' | 'drop', u = 0..1 dentro de la fase. */
+    rescue: { active: false, phase: '', u: 0, elapsed: 0 },
+    get safeT() { return lastValidT; },      // último t seguro (punto de rescate)
+    set safeT(v) { lastValidT = v; },
     pushVelocity: new THREE.Vector3(),       // empuje lateral de choques (decae aparte del agarre)
     track: null,                             // última pista usada en update (la usa la cámara)
     /** Callback opcional (type, data) para eventos: 'land','takeoff','trickStart','trick','driftStart',
-     * 'driftBoost','boost','boostPad','wallHit','kartHit','spinOut','respawn'. */
+     * 'driftBoost','boost','boostPad','wallHit','kartHit','spinOut','respawn',
+     * 'rescue' (empieza la caída), 'rescueCatch' (aparece la burbuja), 'rescuePop' (revienta), 'rescueEnd'. */
     onEvent: null,
     lastLanding: { impact: 0, angle: 0, airTime: 0, hard: false, time: -1, n: 0 },
     lastTakeoff: { time: -1, n: 0 },
@@ -138,6 +153,7 @@ export function createKart({ id, characterId, stats, position, quaternion }) {
     lastBoostPad: { time: -1, n: 0 },
     lastKartHit: { by: null, force: 0, time: -1, n: 0 },
     lastRespawn: { time: -1, n: 0 },
+    lastRescue: { time: -1, n: 0 },
 
     update(dt, controls, track) {
       kart.track = track;
@@ -146,6 +162,10 @@ export function createKart({ id, characterId, stats, position, quaternion }) {
       if (kart.frozen) {
         if (!settled) settle(track);
         updateOrientation(dt, true);
+        return;
+      }
+      if (rescue) {
+        stepRescue(dt, track);
         return;
       }
       if (kart.respawnTimer > 0) {
@@ -162,6 +182,7 @@ export function createKart({ id, characterId, stats, position, quaternion }) {
 
       // Timers
       kart.boostTimer = Math.max(0, kart.boostTimer - dt);
+      if (kart.graceTimer > 0) kart.graceTimer = Math.max(0, kart.graceTimer - dt);
       if (kart.spinTimer > 0) kart.spinTimer = Math.max(0, kart.spinTimer - dt);
       if (kart.slowTimer > 0) {
         kart.slowTimer -= dt;
@@ -208,7 +229,7 @@ export function createKart({ id, characterId, stats, position, quaternion }) {
     },
 
     spinOut(duration) {
-      if (kart.effects.shield > 0 || kart.frozen) return false;
+      if (kart.effects.shield > 0 || kart.graceTimer > 0 || kart.frozen) return false;
       if (kart.spinTimer <= 0) {
         kart.velocity.x *= C.SPIN_SPEED_KEEP;
         kart.velocity.z *= C.SPIN_SPEED_KEEP;
@@ -222,7 +243,7 @@ export function createKart({ id, characterId, stats, position, quaternion }) {
     },
 
     slowDown(factor, duration) {
-      if (kart.effects.shield > 0) return false;
+      if (kart.effects.shield > 0 || kart.graceTimer > 0) return false;
       kart.slowFactor = kart.slowTimer > 0 ? Math.min(kart.slowFactor, factor) : factor;
       kart.slowTimer = Math.max(kart.slowTimer, duration);
       return true;
@@ -247,6 +268,11 @@ export function createKart({ id, characterId, stats, position, quaternion }) {
 
     respawn(track) {
       respawnAt(track ?? kart.track, 0);
+    },
+
+    /** Extra: empieza el rescate animado (caída, burbuja, vuelo hasta el último punto seguro). */
+    rescueNow(track) {
+      startRescue(track ?? kart.track);
     },
 
     collideWith(other) {
@@ -491,14 +517,17 @@ export function createKart({ id, characterId, stats, position, quaternion }) {
 
   // ---------------------------------------------------------------- pista: progreso, paredes, techo, pads
   function trackFrame(dt, track) {
+    const prevT = kart.t;
     kart.t = track.closestT(kart.position, kart.t);
+    advanceProgress(track, prevT);
     const s = (sample = track.sample(kart.t));
     _a.subVectors(kart.position, s.position);
     kart.lateral = _a.dot(s.right);
 
-    // Pared suave
+    // Pared suave (salvo en los bordes abiertos: ahí el kart se puede caer)
     const limit = Math.max(0.5, s.halfWidth - C.KART_RADIUS);
-    if (Math.abs(kart.lateral) > limit) {
+    const openSide = kart.lateral < 0 ? s.openLeft : s.openRight;
+    if (Math.abs(kart.lateral) > limit && !openSide) {
       const side = Math.sign(kart.lateral);
       kart.position.addScaledVector(s.right, -side * (Math.abs(kart.lateral) - limit));
       kart.lateral = side * limit;
@@ -564,7 +593,7 @@ export function createKart({ id, characterId, stats, position, quaternion }) {
       }
     }
 
-    if (kart.grounded && s.hasGround) lastValidT = kart.t;
+    if (kart.grounded && s.hasGround && Math.abs(kart.lateral) < s.halfWidth + 0.5) lastValidT = kart.t;
 
     // Velocidad para HUD/IA
     const v = kart.velocity;
@@ -577,8 +606,135 @@ export function createKart({ id, characterId, stats, position, quaternion }) {
     kart.heading = heading = wrapAngle(heading);
     kart.forward.set(-Math.sin(heading), 0, -Math.cos(heading));
 
-    // Caída al vacío
-    if (kart.position.y < s.position.y - C.FALL_RESPAWN_DEPTH) respawnAt(track, C.FALL_RESPAWN_HOLD);
+    // Caída: fuera de un borde abierto, en el hueco de un salto o muy por debajo de la pista → rescate
+    if (!kart.grounded) {
+      const below = s.position.y - kart.position.y;
+      const offOpen = openSide && Math.abs(kart.lateral) > s.halfWidth + C.FALL_EDGE_MARGIN;
+      if ((offOpen && below > C.FALL_DETECT_DEPTH) || (!s.hasGround && below > C.GAP_FALL_DEPTH) || below > C.FALL_RESPAWN_DEPTH) {
+        startRescue(track);
+      }
+    }
+  }
+
+  /** Suma al progreso continuo el avance desde prevT (en circuito por el camino corto, cruzando la meta). */
+  function advanceProgress(track, prevT) {
+    if (track.loop) {
+      let d = kart.t - prevT;
+      d -= Math.round(d);
+      kart.progress += d;
+    } else {
+      kart.progress = kart.t;
+    }
+    kart.lap = Math.max(1, Math.floor(kart.progress) + 1);
+  }
+
+  // ---------------------------------------------------------------- rescate
+  function startRescue(track) {
+    if (!track || rescue) return;
+    const t = findRespawnT(track, Math.max(lastValidT, 0));
+    const s = track.sample(t);
+    rescTo.copy(s.position);
+    const hit = track.getGroundAt(_a.copy(s.position).addScaledVector(s.up, 1));
+    if (hit) { rescTo.y = hit.height; rescNormal.copy(hit.normal); } else rescNormal.copy(s.up);
+    rescHover.copy(rescTo).addScaledVector(rescNormal, C.RESCUE_HOVER);
+    rescue = { t, el: 0, phase: 'fall', h0: heading, h1: headingFromDir(s.tangent), caught: false, flying: false };
+    kart.respawnTimer = C.RESCUE_FALL + C.RESCUE_CATCH + C.RESCUE_FLY + C.RESCUE_DROP;
+    kart.boostTimer = 0;
+    kart.spinTimer = 0;
+    kart.slowTimer = 0;
+    kart.slowFactor = 1;
+    kart.pushVelocity.set(0, 0, 0);
+    cancelDrift();
+    if (kart.doingTrick) { kart.doingTrick = false; trickTime = 0; kart.trickProgress = 0; kart.trickRoll = 0; }
+    kart.grounded = false;
+    Object.assign(kart.rescue, { active: true, phase: 'fall', u: 0, elapsed: 0 });
+    emit('rescue', 'lastRescue', { phase: 'fall' });
+  }
+
+  function stepRescue(dt, track) {
+    const r = rescue;
+    r.el += dt;
+    const T1 = C.RESCUE_FALL, T2 = T1 + C.RESCUE_CATCH, T3 = T2 + C.RESCUE_FLY, T4 = T3 + C.RESCUE_DROP;
+    kart.respawnTimer = Math.max(1e-3, T4 - r.el);
+    const v = kart.velocity;
+    let phase, u;
+    if (r.el < T1) {
+      // sigue cayendo; la cámara se queda arriba mirando
+      phase = 'fall'; u = r.el / T1;
+      v.y -= C.GRAVITY * dt;
+      kart.position.addScaledVector(v, dt);
+    } else if (r.el < T2) {
+      // la burbuja lo atrapa y frena la caída
+      phase = 'catch'; u = (r.el - T1) / C.RESCUE_CATCH;
+      if (!r.caught) { r.caught = true; kart.onEvent?.('rescueCatch', kart.lastRescue); }
+      v.multiplyScalar(Math.exp(-9 * dt));
+      kart.position.addScaledVector(v, dt);
+    } else if (r.el < T3) {
+      // vuelo: sube casi vertical fuera del barranco, cruza por arriba y baja sobre el punto seguro (Bézier cúbica)
+      phase = 'fly'; u = (r.el - T2) / C.RESCUE_FLY;
+      if (!r.flying) {
+        r.flying = true;
+        rescFrom.copy(kart.position);
+        const top = Math.max(rescFrom.y, rescHover.y) + C.RESCUE_ARC;
+        rescCtrl.set(rescFrom.x, top + 4, rescFrom.z);
+        rescCtrl2.set(rescHover.x, top, rescHover.z);
+      }
+      const e = smoothstep(u), ie = 1 - e;
+      const a = ie * ie * ie, b = 3 * ie * ie * e, c = 3 * ie * e * e, d = e * e * e;
+      _b.copy(kart.position);
+      kart.position.set(
+        rescFrom.x * a + rescCtrl.x * b + rescCtrl2.x * c + rescHover.x * d,
+        rescFrom.y * a + rescCtrl.y * b + rescCtrl2.y * c + rescHover.y * d,
+        rescFrom.z * a + rescCtrl.z * b + rescCtrl2.z * c + rescHover.z * d,
+      );
+      v.subVectors(kart.position, _b).divideScalar(Math.max(dt, 1e-4));
+      heading = r.h0 + wrapAngle(r.h1 - r.h0) * e;
+    } else if (r.el < T4) {
+      // revienta la burbuja y el kart cae al suelo
+      phase = 'drop'; u = (r.el - T3) / C.RESCUE_DROP;
+      if (r.phase !== 'drop') { kart.onEvent?.('rescuePop', kart.lastRescue); }
+      heading = r.h1;
+      kart.position.lerpVectors(rescHover, rescTo, u * u);
+      v.set(0, 0, 0);
+    } else {
+      finishRescue(track);
+      return;
+    }
+    r.phase = phase;
+    Object.assign(kart.rescue, { active: true, phase, u, elapsed: r.el });
+    kart.speed = 0;
+    kart.heading = heading = wrapAngle(heading);
+    kart.forward.set(-Math.sin(heading), 0, -Math.cos(heading));
+    updateOrientation(dt, false);
+  }
+
+  function finishRescue(track) {
+    const t = rescue.t;
+    rescue = null;
+    kart.position.copy(rescTo);
+    groundNormal.copy(rescNormal);
+    kart.groundHeight = rescTo.y;
+    upVis.copy(groundNormal);
+    const prevT = kart.t;
+    kart.t = t;
+    advanceProgress(track, prevT);
+    kart.lateral = 0;
+    lastValidT = t;
+    sample = track.sample(t);
+    kart.grounded = true;
+    kart.airTime = 0;
+    tricksDone = 0;
+    driftYawVis = 0;
+    steerS = 0;
+    kart.respawnTimer = 0;
+    kart.graceTimer = C.RESCUE_GRACE;
+    forwardOnPlane(heading, groundNormal, _f);
+    kart.velocity.copy(_f).multiplyScalar(C.RESPAWN_SPEED);
+    kart.speed = kart.velocity.length();
+    Object.assign(kart.rescue, { active: false, phase: '', u: 0, elapsed: 0 });
+    emit('respawn', 'lastRespawn', {});
+    kart.onEvent?.('rescueEnd', kart.lastRescue);
+    updateOrientation(0, true);
   }
 
   // ---------------------------------------------------------------- respawn
@@ -599,7 +755,9 @@ export function createKart({ id, characterId, stats, position, quaternion }) {
     kart.heading = heading;
     kart.forward.set(-Math.sin(heading), 0, -Math.cos(heading));
     upVis.copy(groundNormal);
+    const prevT = kart.t;
     kart.t = t;
+    advanceProgress(track, prevT);
     kart.lateral = 0;
     lastValidT = t;
     sample = s;
@@ -637,6 +795,9 @@ export function createKart({ id, characterId, stats, position, quaternion }) {
     kart.t = track.closestT(kart.position);
     sample = track.sample(kart.t);
     lastValidT = kart.t;
+    // en circuito la parrilla está justo antes de la línea: progreso apenas negativo
+    kart.progress = track.loop && kart.t > 0.5 ? kart.t - 1 : kart.t;
+    kart.lap = 1;
   }
 
   // ---------------------------------------------------------------- orientación visual

@@ -3,14 +3,18 @@ import * as THREE from 'three';
 import { SEGMENT_TYPES } from './path.js';
 
 export function createQueries(f) {
-  const last = f.finishIndex; // t = 1 en la meta
+  const last = f.finishIndex; // t = 1 en la meta (en circuito el frame `last` repite al 0)
+  const loop = !!f.loop;
+  const wrapI = (i) => ((i % last) + last) % last;
 
   /**
    * @param {number} t
    * @param {object} [out] TrackSample a rellenar (evita crear objetos en el loop caliente)
    */
   function sample(t, out) {
-    const ft = Math.min(1, Math.max(0, Number.isFinite(t) ? t : 0)) * last;
+    let tt = Number.isFinite(t) ? t : 0;
+    tt = loop ? tt - Math.floor(tt) : Math.min(1, Math.max(0, tt));
+    const ft = tt * last;
     const i = Math.min(last - 1, Math.floor(ft));
     const a = ft - i, j = i + 1;
     const o = out ?? {
@@ -33,6 +37,8 @@ export function createQueries(f) {
     const n = a < 0.5 ? i : j;
     o.segmentType = SEGMENT_TYPES[f.type[n]];
     o.hasGround = !!f.ground[n];
+    o.openLeft = (f.open[n] & 1) !== 0;   // extra: borde izquierdo sin pared (se puede caer)
+    o.openRight = (f.open[n] & 2) !== 0;
     const ci = f.ceil[i], cj = f.ceil[j];
     o.ceilingHeight = Number.isNaN(ci) && Number.isNaN(cj) ? null
       : Number.isNaN(ci) ? cj : Number.isNaN(cj) ? ci : ci + (cj - ci) * a;
@@ -47,7 +53,8 @@ export function createQueries(f) {
   // Proyección sobre los segmentos vecinos del mejor frame → t continuo
   function refine(best, x, y, z) {
     let bestT = best, bestD = d2(best, x, y, z);
-    for (const k of [best - 1, best]) {
+    for (const k0 of [best - 1, best]) {
+      const k = loop ? wrapI(k0) : k0;
       if (k < 0 || k + 1 >= f.N) continue;
       const ax = f.px[k], ay = f.py[k], az = f.pz[k];
       const bx = f.px[k + 1] - ax, by = f.py[k + 1] - ay, bz = f.pz[k + 1] - az;
@@ -57,6 +64,7 @@ export function createQueries(f) {
       const dd = px * px + py * py + pz * pz;
       if (dd < bestD) { bestD = dd; bestT = k + u; }
     }
+    if (loop) { const t = bestT / last; return t >= 1 ? t - 1 : t; }
     return Math.min(1, Math.max(0, bestT / last));
   }
 
@@ -77,7 +85,18 @@ export function createQueries(f) {
   function closestT(pos, hintT) {
     const x = pos.x, y = pos.y, z = pos.z;
     let best;
-    if (hintT != null && Number.isFinite(hintT)) {
+    if (loop && hintT != null && Number.isFinite(hintT)) {
+      const h = Math.round((hintT - Math.floor(hintT)) * last);
+      let bestD = Infinity;
+      best = wrapI(h);
+      let bestOff = 0;
+      for (let o = -60; o <= 60; o++) {
+        const i = wrapI(h + o);
+        const d = d2(i, x, y, z);
+        if (d < bestD) { bestD = d; best = i; bestOff = o; }
+      }
+      if (Math.abs(bestOff) === 60 || bestD > 45 * 45) best = globalSearch(x, y, z);
+    } else if (hintT != null && Number.isFinite(hintT)) {
       const h = Math.round(Math.min(1, Math.max(0, hintT)) * last);
       const lo = Math.max(0, h - 60), hi = Math.min(f.N - 1, h + 60);
       let bestD = Infinity;

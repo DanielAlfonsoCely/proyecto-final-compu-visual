@@ -38,7 +38,7 @@ export function trackScreen(ctx) {
   const cards = TRACK_ORDER.map((id, i) => {
     const t = TRACKS[id];
     const open = save.unlockedTracks.includes(id);
-    const bt = save.bestTimes[id];
+    const bt = save.bestTimes[`${id}:vueltas`]; // marca del circuito (3 vueltas)
     const bp = save.bestPositions[id];
     const prev = TRACK_ORDER[i - 1];
     const card = h('button', { class: `cr-track${open ? '' : ' is-locked'}`, type: 'button', 'data-track': id, style: { '--i': String(i) } },

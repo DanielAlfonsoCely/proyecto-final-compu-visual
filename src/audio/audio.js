@@ -252,6 +252,12 @@ function attach(events, save) {
     if (v < 0.08) return;
     play('land', { volume: 0.3 + 0.7 * v, pitch: 1.15 - 0.3 * v });
   });
+  // circuitos: vueltas y rescate (eventos de src/gameplay/events.js)
+  on('race:lap', (p) => { if (isPlayer(p)) play(p.final ? 'finalLap' : 'lap'); });
+  on('race:rescue', (p) => {
+    const name = p.phase === 'fall' ? 'rescueFall' : p.phase === 'catch' ? 'rescueCatch' : p.phase === 'pop' ? 'rescuePop' : null;
+    if (name) play(name, { volume: isPlayer(p) ? 1 : 0.25 });
+  });
   on(EVENTS.FINISH, (p) => {
     if (!isPlayer(p) || S.playerFinished) return;
     finishFanfare();

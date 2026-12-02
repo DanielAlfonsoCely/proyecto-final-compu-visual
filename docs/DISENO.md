@@ -1,7 +1,7 @@
 # Cumbre Rush — Documento de diseño
 
-Juego **original** de karts cuesta abajo en 3D para navegador (Three.js).
-Carreras punto a punto (de la cima a la meta, sin vueltas): rápidas, arcade, con saltos, cuevas, pasos estrechos, potenciadores y poderes.
+Juego **original** de karts de montaña en 3D para navegador (Three.js).
+Carreras de **3 vueltas en circuitos cerrados**: bajadas rápidas, subidas con turbos, saltos, cuevas, pasos estrechos, zonas sin baranda donde te puedes caer, potenciadores y poderes.
 
 > Regla para todos los agentes: todo es original. No uses nombres, personajes, sonidos, mapas ni assets de ningún juego existente. Todo el arte es procedural (geometrías de Three.js) y todo el audio es sintetizado (WebAudio). No hay archivos externos.
 
@@ -20,7 +20,8 @@ Carreras punto a punto (de la cima a la meta, sin vueltas): rápidas, arcade, co
 | Aceleración base | 0 → 32 m/s en ~3.5 s |
 | Pendiente media de pista | 6°–14° hacia abajo |
 | Ancho de pista normal / estrecha / cueva | 16 m / 7 m / 11 m |
-| Duración de una carrera | 60–90 s (pista de 1.8–2.4 km) |
+| Duración de una carrera | 4–5 min: 3 vueltas de 75–95 s (vuelta de 2.6–3.0 km) |
+| Subidas para cerrar el circuito | 4.5°–6° (calculadas solas) |
 | Corredores por carrera | 6 (jugador + 5 IA) |
 
 ### Mecánicas de conducción
@@ -30,7 +31,7 @@ Carreras punto a punto (de la cima a la meta, sin vueltas): rápidas, arcade, co
 - **Truco aéreo** (↑ / W en el aire, con al menos 0.35 s de aire restante): el kart da una vuelta en barrel roll. Si aterriza completando el truco, recibe un boost de 0.7 s. Si aterriza a mitad del truco, pierde 25 % de velocidad.
 - **Aterrizaje**: si cae alineado con el suelo, conserva la velocidad. Si cae muy inclinado (más de 35°), pierde un 15 %.
 - **Boost pad** (flechas brillantes en el suelo): boost de 1.0 s.
-- **Caída al vacío**: si cae más de 25 m por debajo de la pista, aparece en el último punto válido después de 1.2 s de penalización.
+- **Caídas y rescate**: los tramos con `edge` no tienen pared en ese borde (puentes sin baranda, cornisas, el lado de adentro de algunas curvas; hay balizas rojas). Si el kart se sale y cae 4 m bajo la pista (7 m en el hueco de un salto, o 25 m en cualquier lado), empieza el **rescate en burbuja** (~2.5 s): sigue cayendo 0.55 s con la cámara mirando desde arriba, una burbuja facetada lo atrapa, vuela en arco hasta el último punto seguro, revienta a 2.4 m del suelo y el kart sale a 12 m/s con 1 s de inmunidad (parpadea).
 
 ## 2. Inicio: catapulta de lanzamiento
 Durante la cuenta regresiva (3-2-1), los karts están amarrados a una catapulta de resorte.
@@ -68,7 +69,11 @@ Las cajas flotantes giran en la pista y reaparecen 3 s después de recogerlas. E
 Reparto de objetos según la posición: los últimos tienen más probabilidad de recibir `cohete`.
 
 ## 5. Pistas (originales)
-Las pistas se generan a partir de una **spline central** y una **lista de tramos**. Cada tramo tiene un tipo:
+Las pistas se generan a partir de una **spline central** y una **lista de tramos**. Con `loop: true` son circuitos: los giros suman 360°, los tramos `climb: true` calculan su subida para volver a la altura de la salida y el pequeño error de cierre se reparte a lo largo de la vuelta (`src/track/path.js`). La salida y la meta son la misma línea; la parrilla queda justo antes.
+
+**Vueltas**: cada kart lleva `progress` (vueltas continuas, baja si va en reversa) y `lap`. Una vuelta cuenta al cruzar la línea habiendo recorrido el circuito; la carrera termina con `progress >= laps` (3). El HUD muestra la vuelta, su tiempo y avisa "¡Última vuelta!". Los saltos de los circuitos son compactos (`vMax`/`maxLand` por salto) para no perder demasiada altura.
+
+Cada tramo tiene un tipo:
 
 | Tipo | Descripción |
 |---|---|
@@ -83,9 +88,9 @@ Cada pista tiene filas de **monedas**, 3–4 filas de **cajas de objeto** y vari
 
 | id | Nombre | Tema | Carácter |
 |---|---|---|---|
-| `pico` | Pico Escarcha | Montaña nevada: pinos, rocas, cristales de hielo, nieve cayendo | Muchos saltos y aire, puentes de hielo estrechos |
-| `selva` | Selva Eco | Selva: árboles gigantes, lianas, flores, cascadas, ruinas | Cuevas largas, puentes de madera estrechos, slalom |
-| `canon` | Cañón Brasa | Cañón volcánico: roca roja, lava, géiseres, cristales | Grandes tramos aéreos, túneles de lava, pendientes fuertes |
+| `pico` | Pico Escarcha | Montaña nevada: pinos, rocas, cristales de hielo, nieve cayendo | 2.65 km: dos saltos, puente de hielo sin baranda, cueva y subida por un valle con turbos |
+| `selva` | Selva Eco | Selva: árboles gigantes, lianas, flores, cascadas, ruinas | 3.0 km: óvalo alrededor del templo, dos puentes sin baranda sobre el río, cuevas y slalom |
+| `canon` | Cañón Brasa | Cañón volcánico: roca roja, lava, géiseres, cristales | 3.0 km: baja del cráter con dos saltos, cornisas sobre lava y sube en espiral |
 
 Desbloqueo: Pico Escarcha está abierta. Selva Eco se abre al quedar top 3 en Pico, y Cañón Brasa al quedar top 3 en Selva.
 

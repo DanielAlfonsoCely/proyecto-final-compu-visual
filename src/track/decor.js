@@ -5,7 +5,7 @@ import { createProp, getPropGeometries, getPropVariantCount, getMat } from '../a
 import { PART } from './path.js';
 import { createRng } from './rng.js';
 import { THEMES } from './themes.js';
-import { placeOnFrame, isLedgeWallSide } from './road.js';
+import { placeOnFrame, isLedgeWallSide, isOpenSide } from './road.js';
 
 const K = 7;              // puntos por lado del perfil (ver terrain.js)
 const CHUNK = 150;        // metros de pista por grupo instanciado
@@ -126,7 +126,7 @@ export function buildDecor(f, ctx) {
       const ledgeWall = narrow && isLedgeWallSide(f, def, i, side);
       // Bandas laterales según el tipo de tramo
       let bands;
-      if (narrow) bands = [['mid', P.lat[b + 4], P.lat[b + 5] - 3, 0.22], ['far', P.lat[b + 5] - 3, P.lat[b + 5] + 6, 0.2]];
+      if (narrow || isOpenSide(f, i, side)) bands = [['mid', P.lat[b + 4], P.lat[b + 5] - 3, 0.22], ['far', P.lat[b + 5] - 3, P.lat[b + 5] + 6, 0.2]];
       else bands = [
         ['near', hw + 3.6, P.lat[b + 2] + 3, 0.2],
         ['mid', P.lat[b + 2] + 3, P.lat[b + 4], 0.34],
@@ -161,10 +161,12 @@ export function buildDecor(f, ctx) {
   const isOpen = (i) => f.ground[i] && f.part[i] !== PART.ramp && (f.type[i] === T.open || f.type[i] === T.boost || f.type[i] === T.slalom);
 
   // Banderines en la salida y en la meta
-  for (const [c, a, b] of [[ctx.startLineIndex, -34, 12], [f.finishIndex, -14, 14]]) {
+  const flagSpans = f.loop ? [[0, -34, 22]] : [[ctx.startLineIndex, -34, 12], [f.finishIndex, -14, 14]];
+  const M = f.N - 1;
+  for (const [c, a, b] of flagSpans) {
     for (let d = a; d <= b; d += 12) {
       for (const side of [-1, 1]) {
-        const i = Math.max(0, Math.min(f.N - 1, c + d));
+        const i = f.loop ? (((c + d) % M) + M) % M : Math.max(0, Math.min(f.N - 1, c + d));
         put(createProp('flag', theme), i, side, 2.4);
       }
     }
@@ -316,7 +318,7 @@ export function buildDecor(f, ctx) {
   }
 
   // Arcos de salida y meta
-  for (const i of [ctx.startLineIndex, f.finishIndex]) {
+  for (const i of ctx.lineIndices) {
     const a = createProp('arch', theme);
     placeOnFrame(a, f, i);
     group.add(a);

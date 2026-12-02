@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { EVENTS } from '../core/contracts.js';
 import { POWER_CHARGE_PER_COIN } from '../core/data.js';
+import { dT } from './standings.js';
 
 const COIN_R = 3.0, MAGNET_R = 12, COIN_RESPAWN = 6;
 const BOX_R = 2.2, BOX_RESPAWN = 3;
@@ -32,6 +33,7 @@ function rollItem(frac) {
 export function createItems(ctx) {
   const { game, track, scene, models, particles, racers } = ctx;
   const L = track.length;
+  const wrapT = (t) => (track.loop ? t - Math.floor(t) : Math.min(1, Math.max(0, t)));
   const coins = track.coins;
   const boxes = track.itemBoxes;
   const coinT = new Float32Array(coins.length);
@@ -87,7 +89,7 @@ export function createItems(ctx) {
     const tw = (rad + 4) / L;
     for (let i = 0; i < coins.length; i++) {
       const c = coins[i];
-      if (c.collected || Math.abs(coinT[i] - k.t) > tw) continue;
+      if (c.collected || Math.abs(dT(k.t, coinT[i])) > tw) continue;
       const dx = c.position.x - k.position.x, dy = c.position.y - k.position.y - 0.6, dz = c.position.z - k.position.z;
       if (dx * dx + dy * dy + dz * dz > rad * rad) continue;
       c.collected = true;
@@ -100,7 +102,7 @@ export function createItems(ctx) {
     if (r.item) return;
     for (let i = 0; i < boxes.length; i++) {
       const b = boxes[i];
-      if (!b.active || Math.abs(boxT[i] - k.t) > 6 / L) continue;
+      if (!b.active || Math.abs(dT(k.t, boxT[i])) > 6 / L) continue;
       const dx = b.position.x - k.position.x, dz = b.position.z - k.position.z;
       if (dx * dx + dz * dz > BOX_R * BOX_R || Math.abs(b.position.y - k.position.y) > 3.5) continue;
       b.active = false;
@@ -128,15 +130,16 @@ export function createItems(ctx) {
       // objetivo: el kart inmediatamente por delante
       let target = null;
       for (const o of racers) {
-        if (o === r || o.remote || o.kart.finished || o.kart.t <= k.t) continue;
-        if (!target || o.kart.t < target.kart.t) target = o;
+        const d = dT(k.t, o.kart.t);
+        if (o === r || o.remote || o.kart.finished || d <= 0) continue;
+        if (!target || d < dT(k.t, target.kart.t)) target = o;
       }
       const mesh = models.createSnowball();
       scene.add(mesh);
-      balls.push({ mesh, owner: r, target, t: Math.min(1, k.t + 3 / L), lat: k.lateral, life: 4 });
+      balls.push({ mesh, owner: r, target, t: wrapT(k.t + 3 / L), lat: k.lateral, life: 4 });
     } else if (item === 'miel') {
       if (traps.length >= HONEY_MAX) removeTrap(0);
-      const t = Math.max(0, k.t - 5 / L);
+      const t = wrapT(k.t - 5 / L);
       track.sample(t, _s);
       const group = models.createHoney(Math.floor(Math.random() * 3));
       _back.copy(_s.position).addScaledVector(_s.right, k.lateral);
@@ -177,17 +180,17 @@ export function createItems(ctx) {
     for (let i = balls.length - 1; i >= 0; i--) {
       const b = balls[i];
       const tgt = b.target && !b.target.kart.finished ? b.target.kart : null;
-      b.t += (Math.max(55, b.owner.kart.speed + 25) * h) / L;
+      b.t = track.loop ? wrapT(b.t + (Math.max(55, b.owner.kart.speed + 25) * h) / L) : b.t + (Math.max(55, b.owner.kart.speed + 25) * h) / L;
       if (tgt) b.lat += Math.max(-20 * h, Math.min(20 * h, tgt.lateral - b.lat));
       b.life -= h;
       track.sample(b.t, _s);
       b.mesh.position.copy(_s.position).addScaledVector(_s.right, b.lat).addScaledVector(_s.up, 0.9);
       b.mesh.rotation.x += h * 12;
-      let done = b.life <= 0 || b.t >= 1;
+      let done = b.life <= 0 || (!track.loop && b.t >= 1);
       if (!done) {
         for (const v of racers) {
           if (v === b.owner || v.remote || v.kart.finished) continue;
-          if (Math.abs(v.kart.t - b.t) * L < 2.4 && Math.abs(v.kart.lateral - b.lat) < 2.1) {
+          if (Math.abs(dT(b.t, v.kart.t)) * L < 2.4 && Math.abs(v.kart.lateral - b.lat) < 2.1) {
             hitBall(b, v);
             done = true;
             break;
@@ -205,7 +208,7 @@ export function createItems(ctx) {
       for (const v of racers) {
         const k = v.kart;
         if (v.remote || (v === tr.owner && tr.grace > 0)) continue;
-        if (k.finished || k.frozen || Math.abs(k.t - tr.t) * L > 4) continue;
+        if (k.finished || k.frozen || Math.abs(dT(tr.t, k.t)) * L > 4) continue;
         const dx = k.position.x - tr.group.position.x, dz = k.position.z - tr.group.position.z;
         if (dx * dx + dz * dz < HONEY_R * HONEY_R && Math.abs(k.position.y - tr.group.position.y) < 2.5 && k.grounded) {
           if (k.slowTimer <= 0.2 && v.isPlayer) ctx.cam.shake(0.15);

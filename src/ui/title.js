@@ -15,7 +15,7 @@ export function titleScreen(ctx) {
     h('div', { class: 'cr-logo' },
       logoRow('CUMBRE', 'cr-logo__row--a', 0),
       logoRow('RUSH', 'cr-logo__row--b', 6),
-      h('span', { class: 'cr-logo__tag' }, 'Karts cuesta abajo')),
+      h('span', { class: 'cr-logo__tag' }, 'Karts de montaña')),
     coins.el,
     h('div', { class: 'cr-menu' },
       h('div', { class: 'cr-menu__row cr-menu__row--main' },

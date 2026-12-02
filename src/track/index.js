@@ -24,6 +24,7 @@ const START_LINE_S = 52;  // línea de salida (m); la parrilla queda detrás
 const GRID_FRONT_S = 46;  // primera fila de la parrilla
 const GRID_ROW_GAP = 7;
 const GRID_LATERAL = 3.4;
+const LOOP_GRID_FRONT = 5; // circuito: primera fila 5 m antes de la línea
 
 // Registro de recursos creados para liberarlos en dispose()
 function createResources() {
@@ -93,8 +94,10 @@ export function buildTrack(trackId) {
   const res = createResources();
   const ground = createGroundIndex();
   const light = createLighting(f, meta.theme);
-  const startLineIndex = Math.round(START_LINE_S / f.ds);
-  const ctx = { theme: meta.theme, def, group, res, ground, light, startLineIndex, frames: f };
+  // En circuito la salida y la meta son la misma línea (frame 0); la parrilla queda justo detrás
+  const startLineIndex = f.loop ? 0 : Math.round(START_LINE_S / f.ds);
+  const lineIndices = f.loop ? [0] : [startLineIndex, f.finishIndex];
+  const ctx = { theme: meta.theme, def, group, res, ground, light, startLineIndex, lineIndices, frames: f };
 
   const { groundMeshes, rampBase } = buildRoad(f, ctx);
   ctx.rampBase = rampBase;
@@ -122,7 +125,8 @@ export function buildTrack(trackId) {
     spawnGrid(count) {
       const out = [];
       for (let k = 0; k < count; k++) {
-        const s = sample((GRID_FRONT_S - Math.floor(k / 2) * GRID_ROW_GAP) / f.length);
+        const front = f.loop ? -LOOP_GRID_FRONT : GRID_FRONT_S;
+        const s = sample((front - Math.floor(k / 2) * GRID_ROW_GAP) / f.length);
         const position = s.position.clone().addScaledVector(s.right, (k % 2 ? 1 : -1) * GRID_LATERAL);
         const g = ground.getGroundAt(position);
         if (g) position.y = g.height;
@@ -148,5 +152,7 @@ export function buildTrack(trackId) {
     frames: f,
     jumps: f.jumps,
     startLineT: startLineIndex / f.finishIndex,
+    loop: !!f.loop,              // circuito cerrado: t da la vuelta (sample(t) usa t mod 1)
+    laps: f.loop ? (def.laps ?? 3) : 1,
   };
 }

@@ -240,6 +240,43 @@ export const SFX_DEFS = {
     return 2.0;
   },
 
+  // Vuelta nueva: dos campanadas
+  lap(ctx, out, t, p) {
+    tone(ctx, out, t, { type: 'triangle', f: 1046 * p, dur: 0.22, gain: 0.16 });
+    tone(ctx, out, t + 0.13, { type: 'triangle', f: 1568 * p, dur: 0.32, gain: 0.15 });
+    tone(ctx, out, t + 0.13, { type: 'sine', f: 784 * p, dur: 0.32, gain: 0.1 });
+    return 0.5;
+  },
+
+  // Última vuelta: arpegio que sube con fanfarria
+  finalLap(ctx, out, t) {
+    [67, 71, 74, 79].forEach((m, i) => brass(ctx, out, t + i * 0.09, mtof(m), 0.12, 0.05));
+    brass(ctx, out, t + 0.38, mtof(83), 0.5, 0.05);
+    tone(ctx, out, t + 0.38, { type: 'triangle', f: mtof(95), dur: 0.4, gain: 0.05, vibrato: { rate: 8, depth: 20 } });
+    return 1.0;
+  },
+
+  // Caída al vacío: silbido que baja
+  rescueFall(ctx, out, t, p) {
+    tone(ctx, out, t, { type: 'sine', f: 1400 * p, f2: 260 * p, dur: 0.6, gain: 0.14, vibrato: { rate: 11, depth: 25 } });
+    noise(ctx, out, t, { type: 'bandpass', f: 900, dur: 0.6, gain: 0.05 });
+    return 0.65;
+  },
+
+  // La burbuja atrapa al kart: "plop" redondo y brillo
+  rescueCatch(ctx, out, t, p) {
+    tone(ctx, out, t, { type: 'sine', f: 180 * p, f2: 620 * p, dur: 0.18, gain: 0.3 });
+    [1318, 1760, 2093].forEach((f, i) => tone(ctx, out, t + 0.06 + i * 0.05, { type: 'triangle', f: f * p, dur: 0.25, gain: 0.05 }));
+    return 0.45;
+  },
+
+  // La burbuja revienta
+  rescuePop(ctx, out, t, p) {
+    noise(ctx, out, t, { type: 'highpass', f: 2500, dur: 0.12, gain: 0.18 });
+    tone(ctx, out, t, { type: 'sine', f: 900 * p, f2: 300 * p, dur: 0.1, gain: 0.2 });
+    return 0.2;
+  },
+
   uiClick(ctx, out, t, p) {
     tone(ctx, out, t, { type: 'sine', f: 1500 * p, dur: 0.05, gain: 0.25 });
     tone(ctx, out, t, { type: 'triangle', f: 3000 * p, dur: 0.03, gain: 0.06 });

@@ -219,6 +219,13 @@ const CSS = /* css */`
 .cr-pos__n { transition: color .6s; }
 .cr-timer { position: absolute; left: 26px; top: calc(118px + var(--cr-safe-t)); display: inline-flex; align-items: center; gap: 8px; padding: 4px 14px 2px 10px; border-radius: 12px; background: rgba(14,20,52,.55); font-weight: 800; font-size: 26px; font-variant-numeric: tabular-nums; }
 .cr-timer svg { width: 22px; height: 22px; }
+.cr-lap { position: absolute; left: 26px; top: calc(164px + var(--cr-safe-t)); display: inline-flex; align-items: baseline; gap: 8px; padding: 3px 12px 2px; border-radius: 12px; background: rgba(14,20,52,.55); font-weight: 800; font-variant-numeric: tabular-nums; }
+.cr-lap__k { font-size: 14px; opacity: .8; text-transform: uppercase; letter-spacing: .06em; }
+.cr-lap__n { font-size: 26px; color: #ffd23f; }
+.cr-lap__t { font-size: 16px; opacity: .85; }
+.cr-lap.bump { animation: cr-bump .35s ease-out; }
+.cr-banner.lap { color: #8fe3ff; font-size: clamp(44px, 6vw, 84px); }
+.cr-banner.lap.final { color: #ff7a59; }
 .cr-hud-coins { position: absolute; right: 92px; top: calc(18px + var(--cr-safe-t)); }
 .cr-hud-pause { position: absolute; right: 22px; top: calc(16px + var(--cr-safe-t)); pointer-events: auto; }
 .cr-progress { position: absolute; left: 50%; top: calc(24px + var(--cr-safe-t)); transform: translateX(-50%); width: min(520px, 40vw); height: 34px; }
@@ -445,6 +452,8 @@ const CSS = /* css */`
   .cr-pos__n { font-size: 72px; }
   .cr-pos__t { font-size: 26px; margin-bottom: 8px; }
   .cr-timer { left: 16px; top: calc(92px + var(--cr-safe-t)); font-size: 20px; }
+  .cr-lap { left: 16px; top: calc(130px + var(--cr-safe-t)); }
+  .cr-lap__n { font-size: 20px; }
   .cr-hud-coins { right: 76px; top: calc(14px + var(--cr-safe-t)); }
   .cr-hud-pause { right: 14px; top: calc(12px + var(--cr-safe-t)); }
   .cr-progress { top: calc(140px + var(--cr-safe-t)); width: calc(100% - 40px); }

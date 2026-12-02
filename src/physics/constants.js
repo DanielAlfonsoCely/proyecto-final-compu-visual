@@ -138,3 +138,15 @@ export const CAM_SHAKE_ROT = 0.05;        // radianes a trauma 1
 export const CAM_SNAP_DISTANCE = 20;      // si el kart salta más que esto en un frame, la cámara corta
 export const CAM_LANDING_SHAKE = 0.03;    // trauma por m/s de impacto al aterrizar
 export const CAM_WALL_SHAKE = 0.25;
+
+// --- Caídas y rescate (circuitos con bordes abiertos) ---
+export const FALL_EDGE_MARGIN = 0.8;      // m fuera del ancho jugable para contar como "fuera del borde"
+export const FALL_DETECT_DEPTH = 4;       // m bajo la pista fuera de un borde abierto → rescate
+export const GAP_FALL_DEPTH = 7;          // m bajo la línea del hueco de un salto → rescate
+export const RESCUE_FALL = 0.55;          // s que sigue cayendo antes de la burbuja
+export const RESCUE_CATCH = 0.35;         // s en que la burbuja lo atrapa
+export const RESCUE_FLY = 1.25;           // s de vuelo hasta el punto seguro
+export const RESCUE_DROP = 0.35;          // s de caída final tras reventar la burbuja
+export const RESCUE_HOVER = 2.4;          // m sobre el suelo donde revienta la burbuja
+export const RESCUE_ARC = 10;             // m de altura extra del arco de vuelo
+export const RESCUE_GRACE = 1.0;          // s inmune a golpes al volver

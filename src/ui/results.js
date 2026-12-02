@@ -15,7 +15,7 @@ export function applyRaceEnd(game, race, trackId, payload = {}) {
   let list = (payload.results ?? []).map((r) => ({ ...r }));
   // completa con los karts que faltan (por progreso) si gameplay solo informó al jugador
   const known = new Set(list.map((r) => r.kartId));
-  const rest = (race.karts ?? []).filter((k) => !known.has(k.id)).sort((a, b) => b.t - a.t);
+  const rest = (race.karts ?? []).filter((k) => !known.has(k.id)).sort((a, b) => (b.progress ?? b.t) - (a.progress ?? a.t));
   for (const k of rest) list.push({ kartId: k.id, characterId: k.characterId, position: list.length + 1, time: null, isPlayer: k.id === playerId });
   list.sort((a, b) => a.position - b.position);
   list.forEach((r, i) => { r.position = r.position ?? i + 1; r.isPlayer = r.isPlayer || r.kartId === playerId; });
@@ -29,14 +29,16 @@ export function applyRaceEnd(game, race, trackId, payload = {}) {
   if (payload.reward === placeReward && coins > 0) total = placeReward + coins;
 
   const multiplayer = !!payload.multiplayer;
-  const prevTime = save.data.bestTimes[trackId];
+  // los circuitos (3 vueltas) guardan su marca aparte de las antiguas carreras punto a punto
+  const timeKey = race.track?.loop ? `${trackId}:vueltas` : trackId;
+  const prevTime = save.data.bestTimes[timeKey];
   const prevPos = save.data.bestPositions[trackId];
   // en multijugador solo se ganan monedas: ni marcas ni desbloqueos
   const newBestTime = !multiplayer && time != null && (prevTime == null || time < prevTime);
   const newBestPos = !multiplayer && (prevPos == null || position < prevPos);
   const before = save.data.coins;
   save.addCoins(total);
-  if (newBestTime) save.data.bestTimes[trackId] = time;
+  if (newBestTime) save.data.bestTimes[timeKey] = time;
   if (newBestPos) save.data.bestPositions[trackId] = position;
   let unlockedTrack = null;
   const nxt = nextTrack(trackId);
@@ -45,7 +47,8 @@ export function applyRaceEnd(game, race, trackId, payload = {}) {
     unlockedTrack = nxt;
   }
   save.persist();
-  return { trackId, list, position, time, placeReward, coins, total, before, newBestTime, newBestPos, unlockedTrack, multiplayer };
+  const bestLap = payload.bestLap ?? null;
+  return { trackId, bestLap, list, position, time, placeReward, coins, total, before, newBestTime, newBestPos, unlockedTrack, multiplayer };
 }
 
 /** Nombre a mostrar: apodo en multijugador, si no el del personaje. */
@@ -106,7 +109,8 @@ export function resultsScreen(ctx, sum, { net = null } = {}) {
   const el = h('div', { class: 'cr-screen cr-results cr-enter cr-dim' },
     h('div', { class: 'cr-results__left' },
       h('h1', { class: 'cr-title cr-results__head' }, heads[sum.position - 1] ?? 'Meta'),
-      h('div', { class: 'cr-results__sub' }, `${ordinal(sum.position)} de ${sum.list.length}  ·  ${trackName(sum.trackId)}  ·  ${formatTime(sum.time)}`),
+      h('div', { class: 'cr-results__sub' }, `${ordinal(sum.position)} de ${sum.list.length}  ·  ${trackName(sum.trackId)}  ·  ${formatTime(sum.time)}` +
+        (sum.bestLap != null ? `  ·  mejor vuelta ${formatTime(sum.bestLap)}` : '')),
       podium),
     h('div', { class: 'cr-results__right' },
       h('div', { class: 'cr-panel', style: { padding: '14px' } }, h('table', { class: 'cr-table' }, h('tbody', {}, rows))),

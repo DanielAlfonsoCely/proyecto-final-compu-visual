@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { EVENTS } from '../core/contracts.js';
 import { CHARACTERS, POWER_CHARGE_TIME } from '../core/data.js';
+import { dT } from './standings.js';
 
 const SISMO_R = 22, SMOKE_R = 6, SMOKE_LIFE = 4;
 const VENTISCA_AHEAD = 60, RAYO_AHEAD = 150, GARRA_AHEAD = 45;
@@ -51,7 +52,7 @@ export function createPowers(ctx) {
     } else if (id === 'brinco') {
       k.jump(9, 6);
     } else if (id === 'humo') {
-      const t = Math.max(0, k.t - 4 / L());
+      const t = track.loop ? k.t - 4 / L() : Math.max(0, k.t - 4 / L()); // sample() da la vuelta en circuito
       const s = track.sample(t);
       _p.copy(s.position).addScaledVector(s.right, k.lateral);
       smokes.push({ pos: _p.clone(), life: SMOKE_LIFE, owner: r, puff: 0 });
@@ -101,7 +102,7 @@ export function createPowers(ctx) {
     const out = [];
     for (const o of racers) {
       if (o === r || o.remote || o.kart.finished || o.kart.frozen) continue;
-      const gap = (o.kart.t - r.kart.t) * L();
+      const gap = dT(r.kart.t, o.kart.t) * L();
       if (gap > 0 && gap <= maxAhead) out.push({ o, gap });
     }
     return out.sort((a, b) => a.gap - b.gap).map((x) => x.o);
