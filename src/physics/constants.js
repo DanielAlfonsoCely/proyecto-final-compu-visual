@@ -138,3 +138,27 @@ export const CAM_SHAKE_ROT = 0.05;        // radianes a trauma 1
 export const CAM_SNAP_DISTANCE = 20;      // si el kart salta más que esto en un frame, la cámara corta
 export const CAM_LANDING_SHAKE = 0.03;    // trauma por m/s de impacto al aterrizar
 export const CAM_WALL_SHAKE = 0.25;
+
+// --- Sensación v2 (manejo con inercia; ?fisica=v1 vuelve al original) ---
+// Velocidad: empuje del motor − arrastre ∝ v². La máxima sale del equilibrio, sin techo duro.
+export const V2_DRAG_TOP = 1.01;          // el equilibrio en plano queda en topSpeed × esto (la aguja se acerca asintótica)
+export const V2_DRAG_POW = 3;             // arrastre ∝ v³: casi nada a baja velocidad, manda cerca de la máxima
+export const V2_ACCEL_MULT = 1.35;        // compensa el arrastre para conservar el arranque (94 % de la máx. en ~3.2 s)
+export const V2_ACCEL_FLOOR = 0.25;       // el empuje nunca baja de accel × esto
+export const V2_SLOPE_GRAVITY = 0.75;     // fracción de g·sen(pendiente) que acelera/frena (bajada y subida por igual)
+export const V2_SLOPE_MAX = 0.3;          // sen(pendiente) máximo que cuenta: en las caídas muy empinadas la bonificación se topa (~+24 %)
+// Por encima del equilibrio (tras un boost) la desaceleración se limita como en v1: OVERSPEED_RATE / OVERSPEED_MIN_DECEL
+// Volante e inercia de giro
+export const V2_STEER_IN = 7;             // 1/s: rapidez con que el volante llega a fondo (lineal: 0→1 en ~0.14 s)
+export const V2_STEER_OUT = 11;           // 1/s: vuelta al centro, más rápida
+export const V2_YAW_RESPONSE = 10;        // 1/s: la velocidad angular persigue a la objetivo (inercia ~0.1 s)
+export const V2_AIR_YAW_RESPONSE = 5;
+// Agarre: la velocidad se alinea con el morro sin perder rapidez, pero con aceleración lateral limitada
+export const V2_GRIP = 14;                // 1/s: rapidez con que se corrige el ángulo de deslizamiento
+export const V2_LAT_ACCEL_MAX = 48;       // m/s²: por encima de esto el kart se abre (subviraje)
+export const V2_SCRUB = 0.55;             // pérdida de rapidez por segundo × |sen(deslizamiento)|: girar fuerte cuesta algo
+// Derrape
+export const V2_DRIFT_GRIP = 5;           // menos agarre: el ángulo de derrape crece solo en ~0.2 s
+export const V2_DRIFT_LAT_ACCEL = 60;
+export const V2_DRIFT_SCRUB = 0.12;       // el derrape apenas frena (arcade)
+export const V2_DRIFT_VISUAL_ANGLE = 0.22; // giro visual extra del morro; el resto ya lo da el deslizamiento real

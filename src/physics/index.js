@@ -4,6 +4,7 @@ import { BASE_TOP_SPEED, BASE_ACCEL } from './constants.js';
 
 export { createKart, findRespawnT, headingFromDir } from './kart.js';
 export { createChaseCamera } from './camera.js';
+export { feel, setPhysicsFeel } from './feel.js';
 
 export const BASE_STATS = { topSpeed: BASE_TOP_SPEED, accel: BASE_ACCEL, handling: 1, boostPower: 1 };
 
