@@ -42,10 +42,10 @@ export const ITEMS = {
 };
 
 export const UPGRADES = {
-  engine:   { name: 'Motor',       perLevel: 0.04 },
-  accel:    { name: 'Aceleración', perLevel: 0.07 },
+  engine:   { name: 'Motor',       perLevel: 0.025 },
+  accel:    { name: 'Aceleración', perLevel: 0.045 },
   handling: { name: 'Manejo',      perLevel: 0.06 },
-  boost:    { name: 'Turbo',       perLevel: 0.06 },
+  boost:    { name: 'Turbo',       perLevel: 0.035 },
 };
 export const UPGRADE_COSTS = [100, 200, 400, 700, 1100];
 export const MAX_UPGRADE_LEVEL = UPGRADE_COSTS.length;
