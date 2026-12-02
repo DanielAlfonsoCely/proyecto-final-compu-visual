@@ -120,11 +120,20 @@ export function parseMessage(raw) {
     case 'go':
       return isId(m.raceId) ? { ...base, raceId: m.raceId } : null;
 
-    case 'state': {
-      const p = cleanVec(m.p, 3);
-      const q = cleanVec(m.q, 4);
-      if (!isId(m.raceId) || !isId(m.id) || !p || !q || !isNum(m.v) || !isNum(m.t) || !Number.isInteger(m.fl)) return null;
-      return { ...base, raceId: m.raceId, id: m.id, p, q, v: m.v, t: Math.max(0, Math.min(1, m.t)), fl: m.fl };
+    case 'st': {
+      // Todos los karts de un emisor en un solo mensaje compacto:
+      // k = [[slot, px,py,pz, qx,qy,qz,qw, v, t, fl], ...]
+      if (!isId(m.raceId) || !isNum(m.ts) || !Array.isArray(m.k) || m.k.length === 0 || m.k.length > RACERS_PER_RACE) return null;
+      const karts = [];
+      for (const e of m.k) {
+        const a = cleanVec(e, 11);
+        if (!a || !Number.isInteger(a[0]) || a[0] < 0 || a[0] >= RACERS_PER_RACE || !Number.isInteger(a[10])) return null;
+        karts.push({
+          slot: a[0], p: [a[1], a[2], a[3]], q: [a[4], a[5], a[6], a[7]],
+          v: a[8], t: Math.max(0, Math.min(1, a[9])), fl: a[10],
+        });
+      }
+      return { ...base, raceId: m.raceId, ts: m.ts, karts };
     }
 
     case 'finish':

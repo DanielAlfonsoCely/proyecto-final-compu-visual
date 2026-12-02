@@ -342,11 +342,15 @@ export function createRoomSession({ mode = 'mqtt', name, characterId, timing } =
         if (fromHost) onGo(m.raceId);
         break;
 
-      case 'state': {
+      case 'st': {
         if (!race || race.info.raceId !== m.raceId) break;
-        race.lastT.set(m.id, m.t);
-        const { type, from, to, ...state } = m;
-        emit('state', state);
+        for (const k of m.karts) {
+          const slot = race.info.slots.find((s) => s.slot === k.slot);
+          // solo el propio kart, o los bots del emisor
+          if (!slot || (slot.id !== m.from && !slot.id.startsWith(`${m.from}-b`))) continue;
+          race.lastT.set(slot.id, k.t);
+          emit('state', { raceId: m.raceId, id: slot.id, ts: m.ts, p: k.p, q: k.q, v: k.v, t: k.t, fl: k.fl });
+        }
         break;
       }
 
@@ -574,9 +578,21 @@ export function createRoomSession({ mode = 'mqtt', name, characterId, timing } =
   }
 
   function sendState(s) {
-    if (!race || !s || s.raceId !== race.info.raceId) return;
-    if (typeof s.t === 'number') race.lastT.set(s.id, s.t);
-    send({ type: 'state', raceId: s.raceId, id: s.id, p: s.p, q: s.q, v: s.v, t: s.t, fl: s.fl });
+    if (!s) return;
+    sendStates({ raceId: s.raceId, ts: s.ts, karts: [s] });
+  }
+
+  /** Todos los karts locales en un único mensaje (menos mensajes = menos throttling del broker). */
+  function sendStates({ raceId, ts, karts } = {}) {
+    if (!race || raceId !== race.info.raceId || !Array.isArray(karts)) return;
+    const k = [];
+    for (const s of karts) {
+      const slot = race.info.slots.find((x) => x.id === s.id);
+      if (!slot) continue;
+      if (typeof s.t === 'number') race.lastT.set(s.id, s.t);
+      k.push([slot.slot, ...s.p, ...s.q, s.v, s.t, s.fl]);
+    }
+    if (k.length) send({ type: 'st', raceId, ts: Number.isFinite(ts) ? ts : now() / 1000, k });
   }
 
   function sendFinish(raceId, id, time) {
@@ -613,6 +629,7 @@ export function createRoomSession({ mode = 'mqtt', name, characterId, timing } =
     startRace,
     sendLoaded,
     sendState,
+    sendStates,
     sendFinish,
     backToLobby,
     on,

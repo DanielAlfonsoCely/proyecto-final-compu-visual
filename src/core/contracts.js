@@ -226,11 +226,12 @@ export const EVENTS = {
  */
 
 /**
- * Estado de un kart que viaja por la red (~15 por segundo). Gameplay lo arma y lo lee; net lo
+ * Estado de un kart que viaja por la red (10 por segundo, todos los karts de un equipo en un mensaje). Gameplay lo arma y lo lee; net lo
  * transporta sin mirarlo, salvo `id`, `raceId` y `t` (para estimar puestos de los que no terminan).
  * @typedef {Object} NetKartState
  * @property {string} raceId
  * @property {string} id           id del jugador o del bot
+ * @property {number} [ts]         reloj del emisor (s), para interpolar
  * @property {number[]} p          posición [x,y,z]
  * @property {number[]} q          cuaternión [x,y,z,w]
  * @property {number} v            rapidez m/s
@@ -265,7 +266,8 @@ export const EVENTS = {
  * @property {(s:Partial<NetSettings>) => void} setSettings   solo anfitrión
  * @property {() => void} startRace                           solo anfitrión, en el lobby
  * @property {(raceId:string) => void} sendLoaded             la pista terminó de construirse
- * @property {(s:NetKartState) => void} sendState             gameplay limita a ~15 Hz
+ * @property {(s:NetKartState) => void} sendState             un solo kart (atajo de sendStates)
+ * @property {(b:{raceId:string, ts:number, karts:NetKartState[]}) => void} sendStates  todos los karts locales; gameplay limita a 10 Hz
  * @property {(raceId:string, id:string, time:number) => void} sendFinish  id = propio o de un bot (anfitrión)
  * @property {() => void} backToLobby                         solo anfitrión: phase = 'lobby' para todos
  * @property {(event:NetEvent, fn:Function) => () => void} on  devuelve desuscribir

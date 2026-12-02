@@ -2,13 +2,15 @@
 // y dibuja los karts remotos interpolados un instante en el pasado. No simula a los remotos.
 import * as THREE from 'three';
 
-const SEND_DT = 1 / 15;   // ~15 estados por segundo
-const DELAY = 0.12;       // s de retraso de interpolación (absorbe el jitter de la red)
-const MAX_EXTRA = 0.25;   // s máximos de extrapolación si dejan de llegar estados
+const SEND_DT = 1 / 10;   // 10 envíos por segundo, un solo mensaje con todos los karts locales
+const DELAY = 0.2;        // s de retraso de interpolación (> intervalo de envío + jitter de la red)
+const MAX_EXTRA = 0.35;   // s máximos de extrapolación si dejan de llegar estados
 const BUF = 24;
 
+const r1 = (x) => Math.round(x * 10) / 10;
 const r2 = (x) => Math.round(x * 100) / 100;
-const r4 = (x) => Math.round(x * 10000) / 10000;
+const r3 = (x) => Math.round(x * 1000) / 1000;
+const r5 = (x) => Math.round(x * 100000) / 100000;
 const _prev = new THREE.Vector3();
 
 /**
@@ -106,16 +108,18 @@ export function createNetSync({ racers, net, start }, cb) {
   }
 
   function sendAll() {
+    const karts = [];
     for (const r of local) {
       const k = r.kart;
       const fl = (r.launched ? 1 : 0) | (k.finished ? 2 : 0) | (k.drifting ? 4 : 0) | (k.boostTimer > 0 ? 8 : 0) | (k.grounded ? 16 : 0);
-      net.sendState({
-        raceId, id: r.netId, ts: r4(clock),
+      karts.push({
+        id: r.netId,
         p: [r2(k.position.x), r2(k.position.y), r2(k.position.z)],
-        q: [r4(k.quaternion.x), r4(k.quaternion.y), r4(k.quaternion.z), r4(k.quaternion.w)],
-        v: r2(k.speed), t: r4(k.t), fl,
+        q: [r3(k.quaternion.x), r3(k.quaternion.y), r3(k.quaternion.z), r3(k.quaternion.w)],
+        v: r1(k.speed), t: r5(k.t), fl,
       });
     }
+    net.sendStates({ raceId, ts: r3(clock), karts });
   }
 
   // la pista terminó de construirse; si el go ya ocurrió mientras cargaba, se arranca igual

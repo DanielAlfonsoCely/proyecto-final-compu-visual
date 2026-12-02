@@ -51,5 +51,5 @@ export function makeRoomCode(brokerIndex = 0) {
 }
 
 export function roomTopic(code) {
-  return `cumbrerush/v1/${code}`;
+  return `cumbrerush/v2/${code}`;
 }
