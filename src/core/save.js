@@ -1,5 +1,5 @@
 // Progreso guardado en localStorage. Todo acceso va en try/catch (modo privado, storage bloqueado).
-import { MAX_UPGRADE_LEVEL } from './data.js';
+import { MAX_UPGRADE_LEVEL, CHARACTERS, UPGRADES, TRACK_ORDER } from './data.js';
 
 const KEY = 'cumbre-rush-save-v1';
 
@@ -23,6 +23,10 @@ export class SaveData {
       const raw = localStorage.getItem(KEY);
       if (raw) this.data = { ...defaults(), ...JSON.parse(raw) };
     } catch { /* sin storage: se juega sin guardar */ }
+    // Modo pruebas: abrir el juego con ?unlockall=1 desbloquea y mejora todo
+    try {
+      if (new URLSearchParams(location.search).has('unlockall')) this.unlockAll();
+    } catch { /* sin location */ }
     // Migración v1: las mejoras eran globales; se copian a cada personaje desbloqueado
     if (this.data.upgrades) {
       for (const id of this.data.unlockedCharacters) this.data.upgradesByChar[id] ??= { ...this.data.upgrades };
@@ -59,6 +63,18 @@ export class SaveData {
   unlock(listName, id) {
     const list = this.data[listName];
     if (!list.includes(id)) { list.push(id); this.persist(); }
+  }
+
+  /** Solo para pruebas: todos los personajes y pistas, mejoras al máximo y monedas de sobra. */
+  unlockAll() {
+    const d = this.data;
+    d.unlockedCharacters = CHARACTERS.map((c) => c.id);
+    d.unlockedTracks = [...TRACK_ORDER];
+    for (const c of CHARACTERS) {
+      d.upgradesByChar[c.id] = Object.fromEntries(Object.keys(UPGRADES).map((k) => [k, MAX_UPGRADE_LEVEL]));
+    }
+    d.coins = Math.max(d.coins, 99999);
+    this.persist();
   }
 
   reset() { this.data = defaults(); this.persist(); }
