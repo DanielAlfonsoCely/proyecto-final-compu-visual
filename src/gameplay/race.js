@@ -170,13 +170,22 @@ export function createRace(game, { trackId, characterId, net = null, start = nul
     };
   }
 
+  // Tras la meta el kart frena hasta detenerse (velocidad máx. 0) en unos 20 m: la recta de
+  // frenado mide 110 m y en multijugador la carrera puede seguir abierta hasta 30 s.
+  // Se asigna directo (no slowDown) para que un escudo activo no lo impida.
+  function stopAfterFinish(k) {
+    k.slowFactor = 0;
+    k.slowTimer = 99;
+    k.boostTimer = 0;
+  }
+
   function finishKart(r) {
     const k = r.kart;
     k.finished = true;
     r.finishOrder = ++finishedCount;
     r.finishTime = raceTime;
     r.item = null;
-    k.slowDown(0.3, 99);
+    stopAfterFinish(k);
     game.events.emit(EVENTS.FINISH, { kartId: r.id, position: r.finishOrder, time: raceTime });
     if (r === player) { phase = 'finished'; graceT = 0; }
     if (sync && !r.remote) sync.sendFinish(r, raceTime);
@@ -265,7 +274,11 @@ export function createRace(game, { trackId, characterId, net = null, start = nul
       if (c.usePower) powers.use(r);
       powers.charge(r, h);
     }
-    for (const r of racers) if (!r.remote) r.kart.update(h, r.controls, track);
+    for (const r of racers) {
+      if (r.remote) continue;
+      if (r.kart.finished) stopAfterFinish(r.kart); // un respawn o un objeto no lo vuelven a arrancar
+      r.kart.update(h, r.controls, track);
+    }
     // choques kart-kart (una vez por par)
     for (let i = 0; i < racers.length; i++) {
       const a = racers[i].kart;
