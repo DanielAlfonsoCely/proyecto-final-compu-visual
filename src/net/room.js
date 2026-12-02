@@ -12,6 +12,7 @@ export const DEFAULT_TIMING = {
   rosterMs: 2000,        // roster periódico del anfitrión
   timeoutMs: 8000,       // sin noticias => se fue
   watchMs: 500,          // frecuencia del vigilante
+  resendMs: 1000,        // repetición de 'finish' (invitados) y 'results' (anfitrión)
   joinRetryMs: 1000,     // reintento de join
   notFoundMs: 6000,      // sin anfitrión => not_found
   connectTimeoutMs: 5000,// por broker
@@ -245,6 +246,7 @@ export function createRoomSession({ mode = 'mqtt', name, characterId, timing } =
       position: i + 1, time: r.finishes.has(s.id) ? r.finishes.get(s.id) : null,
     }));
     const results = { raceId: r.info.raceId, list };
+    r.results = results;
     send({ type: 'results', ...results });
     onResults(results);
   }
@@ -429,6 +431,7 @@ export function createRoomSession({ mode = 'mqtt', name, characterId, timing } =
     every(T.pingMs, () => send({ type: 'ping' }));
     every(T.rosterMs, () => isHost && broadcastRoster());
     every(T.watchMs, watch);
+    every(T.resendMs, resendRaceEnd);
   }
 
   function onStatus(s) {
@@ -599,6 +602,19 @@ export function createRoomSession({ mode = 'mqtt', name, characterId, timing } =
     if (!race || race.info.raceId !== raceId) return;
     send({ type: 'finish', raceId, id, time });
     onFinish(raceId, id, time);
+  }
+
+  // QoS 0 puede perder mensajes: los invitados repiten sus 'finish' y el anfitrión los 'results'
+  // hasta volver al lobby. Los duplicados se ignoran al recibir.
+  function resendRaceEnd() {
+    if (!race) return;
+    if (isHost) {
+      if (race.results) send({ type: 'results', ...race.results });
+    } else if (!race.resultsDone) {
+      for (const [id, time] of race.finishes) {
+        if (id === selfId) send({ type: 'finish', raceId: race.info.raceId, id, time });
+      }
+    }
   }
 
   function backToLobby() {
