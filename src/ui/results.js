@@ -103,7 +103,6 @@ export function resultsScreen(ctx, sum, { net = null } = {}) {
     button('Reintentar', () => ctx.startRace(sum.trackId, ctx.lastCharacter ?? charId), { variant: 'primary', icon: ICONS.retry }),
     nxtOpen ? button('Siguiente', () => ctx.startRace(nxt, ctx.lastCharacter ?? charId), { variant: 'green', icon: ICONS.next })
       : button('Pistas', () => ctx.exitRace('tracks'), { variant: 'green', icon: ICONS.flag }),
-    button('Tienda', () => ctx.exitRace('shop', { from: 'results' }), { variant: 'secondary', icon: ICONS.wrench }),
     button('Menú', () => ctx.exitRace('title'), { variant: 'ghost', icon: ICONS.home }));
 
   const el = h('div', { class: 'cr-screen cr-results cr-enter cr-dim' },

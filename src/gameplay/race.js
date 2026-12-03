@@ -1,13 +1,15 @@
 // Carrera completa: orquesta karts, catapulta, objetos, poderes, IA, posiciones y meta.
 import * as THREE from 'three';
 import { buildTrack } from '../track/index.js';
-import { createKart, statsWithUpgrades, createChaseCamera } from '../physics/index.js';
+import { createKart, BASE_STATS, createChaseCamera } from '../physics/index.js';
 import { createKartModel, createEnvironment, createParticles } from '../art/index.js';
 import { audio } from '../audio/index.js';
-import { CHARACTERS, RACERS_PER_RACE, PLACE_REWARDS, AI_UPGRADE_RANGE } from '../core/data.js';
+import { CHARACTERS, RACERS_PER_RACE, PLACE_REWARDS } from '../core/data.js';
 import { EVENTS } from '../core/contracts.js';
 import { createModels } from './models.js';
-import { makeRacer, upgradesAtLevel } from './state.js';
+import { makeRacer } from './state.js';
+import { DIFFICULTIES, getDifficulty } from './difficulty.js';
+import { makeBrain, shufflePersonas, launchFor } from './aiBrain.js';
 import { createLaunch } from './launch.js';
 import { createItems } from './items.js';
 import { createPowers } from './powers.js';
@@ -21,23 +23,21 @@ import { createNetSync } from './netsync.js';
 const STEP = 1 / 30;           // sub-paso máximo de simulación
 const FINISH_T = 0.9999;
 const GRACE = 5;               // s tras la meta del jugador antes de cerrar la carrera
-const RUBBER_SLOW = 0.08;      // la IA que va delante del jugador pierde hasta un 8 % de velocidad
-const RUBBER_FAST = 0.06;      // la IA rezagada gana hasta un 6 %
-const RUBBER_DIST = 80;        // m para el efecto completo
-// las mejoras de la IA rinden solo una fracción, para que el jugador sin mejoras no quede siempre último
-const AI_LEVEL_SCALE = { pico: 0.8, selva: 0.55, canon: 0.7 };
-const AI_CATCHUP = 0.8;
+const RUBBER_DIST = 80;        // m para el efecto completo del rubber-banding (cuánto, según la dificultad)
 const THEME_DUST = { snow: 0xeaf6ff, jungle: 0xa58f5e, volcano: 0x6a5750 };
 const THEME_NAME = { pico: 'snow', selva: 'jungle', canon: 'volcano' };
 
 /**
  * @param {import('../core/game.js').Game} game
- * @param {{trackId:string, characterId:string, net?:object, start?:object}} opts
+ * @param {{trackId:string, characterId:string, net?:object, start?:object, difficulty?:string}} opts
  *   net/start: multijugador (NetSession y NetStartInfo de src/net). Sin ellos, carrera contra la IA.
+ *   difficulty: id de DIFFICULTIES; por defecto la guardada.
  */
-export function createRace(game, { trackId, characterId, net = null, start = null }) {
+export function createRace(game, { trackId, characterId, net = null, start = null, difficulty = null }) {
   const mp = net && start ? start : null;
-  const tune = globalThis.__tune ?? {}; // solo para pruebas de balance: {rubber, aiScale}
+  const tune = globalThis.__tune ?? {}; // solo para pruebas de balance: {rubber, pace}
+  const diffId = DIFFICULTIES[difficulty] ? difficulty : getDifficulty(game.save);
+  const diff = DIFFICULTIES[diffId];
   const scene = new THREE.Scene();
   const env = createEnvironment(THEME_NAME[trackId] ?? 'snow');
   env.apply(scene);
@@ -58,12 +58,8 @@ export function createRace(game, { trackId, characterId, net = null, start = nul
     .map((c) => [Math.random(), c]).sort((a, b) => a[0] - b[0]).map((x) => x[1])
     .slice(0, RACERS_PER_RACE - 1);
   const grid = track.spawnGrid(RACERS_PER_RACE);
-  const range = AI_UPGRADE_RANGE[trackId] ?? [0, 1];
   const idle = { steer: 0, drift: false, trick: false, useItem: false, usePower: false, launchHold: false, pause: false };
-  // IA adaptativa: nunca supera el nivel medio de mejoras del jugador + AI_CATCHUP
-  const pu = game.save.getUpgrades(characterId);
-  const playerLevel = (pu.engine + pu.accel + pu.handling + pu.boost) / 4;
-  const aiCap = playerLevel + (tune.catchup ?? AI_CATCHUP);
+  const personas = shufflePersonas();
   // corredores: kind 'player' (este equipo), 'ai' (simulado aquí) o 'remote' (llega por la red)
   let entries;
   if (mp) {
@@ -79,11 +75,13 @@ export function createRace(game, { trackId, characterId, net = null, start = nul
   const racers = entries.map((e, i) => {
     const cid = e.cid;
     const spawn = grid[e.slot];
-    const level = range[0] + Math.floor(Math.random() * (range[1] - range[0] + 1));
+    // todos los karts son iguales; la IA lleva un pequeño ajuste de ritmo según la dificultad
+    const brain = makeBrain(diffId, personas[(i - 1 + personas.length) % personas.length], i === 0);
+    const pace = i === 0 ? 1 : brain.pace * (tune.pace ?? 1);
     const kart = createKart({
       id: i === 0 ? 'player' : e.kind === 'remote' ? `net${i}` : `ai${i}`,
       characterId: cid,
-      stats: statsWithUpgrades(i === 0 ? game.save.getUpgrades(characterId) : upgradesAtLevel(Math.min(aiCap, level * (tune.aiScale ?? AI_LEVEL_SCALE[trackId] ?? 0.7)))),
+      stats: { ...BASE_STATS, topSpeed: BASE_STATS.topSpeed * pace, accel: BASE_STATS.accel * pace },
       position: spawn.position,
       quaternion: spawn.quaternion,
     });
@@ -97,9 +95,11 @@ export function createRace(game, { trackId, characterId, net = null, start = nul
     r.netId = e.netId ?? null;
     r.name = e.name ?? null;
     r.base.copy(kart.position);
-    r.launchAt = Math.random() * 0.25;
-    r.aim = (Math.random() - 0.5) * 0.3;
-    r.launchPower = 0.3 + Math.random() * 0.65;
+    r.ai = brain;
+    const lf = launchFor(brain);
+    r.launchAt = lf.at;
+    r.aim = (Math.random() - 0.5) * 0.3 * (1.2 - brain.skill);
+    r.launchPower = lf.power;
     return r;
   });
   const player = racers[0];
@@ -142,6 +142,7 @@ export function createRace(game, { trackId, characterId, net = null, start = nul
     autopilot: new URLSearchParams(globalThis.location?.search ?? '').get('autopilot') === '1',
     get phase() { return waiting ? 'waiting' : phase; },
     multiplayer: !!mp,
+    difficulty: diffId,
     get raceTime() { return raceTime; },
     pause(p) {
       paused = !!p;
@@ -288,7 +289,7 @@ export function createRace(game, { trackId, characterId, net = null, start = nul
     for (const r of racers) {
       if (r === player || r.remote) continue;
       const d = (progressOf(r) - progressOf(player)) * L; // + = va por delante del jugador
-      const rb = d > 0 ? -Math.min(1, d / RUBBER_DIST) * RUBBER_SLOW : Math.min(1, -d / RUBBER_DIST) * RUBBER_FAST;
+      const rb = d > 0 ? -Math.min(1, d / RUBBER_DIST) * diff.rubberSlow : Math.min(1, -d / RUBBER_DIST) * diff.rubberFast;
       const target = player.kart.finished ? 0 : rb * (tune.rubber ?? 1);
       r.rubber += (target - r.rubber) * Math.min(1, h * 0.8);
       r.kart.stats.topSpeed = r.baseTop * (1 + r.rubber);

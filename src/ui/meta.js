@@ -58,10 +58,3 @@ export function characterInfo(id) {
 }
 
 export const itemInfo = (id) => (id && ITEMS[id] ? { id, ...ITEMS[id], desc: ITEM_DESC[id] ?? '' } : null);
-
-export const UPGRADE_INFO = {
-  engine: { icon: 'engine', color: '#ff5d5d', desc: '+4 % de velocidad máxima' },
-  accel: { icon: 'accel', color: '#ffb703', desc: '+7 % de aceleración' },
-  handling: { icon: 'handling', color: '#2ec4b6', desc: '+6 % de giro y agarre' },
-  boost: { icon: 'boost', color: '#8e5cff', desc: '+6 % de potencia de turbo' },
-};

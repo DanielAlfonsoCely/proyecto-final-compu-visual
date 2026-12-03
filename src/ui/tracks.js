@@ -1,4 +1,5 @@
-// Selección de pista: tarjetas con ilustración, candados, mejor tiempo y mejor puesto.
+// Selección de pista: tarjetas con ilustración, candados, mejor tiempo y mejor puesto,
+// y selector de dificultad de la IA (todos los karts son iguales).
 import { h, formatTime, ordinal } from './dom.js';
 import { ICONS } from './icons.js';
 import { topbar, playError, shake } from './common.js';
@@ -6,6 +7,9 @@ import { TRACKS, trackName, getCharacter } from './meta.js';
 import { TRACK_ORDER } from '../core/data.js';
 import { getPortrait } from './portraits.js';
 import { audio } from '../audio/index.js';
+import { DIFFICULTIES, DIFFICULTY_ORDER, getDifficulty, setDifficulty } from '../gameplay/index.js';
+
+const DIFF_COLOR = { facil: '#2ec4b6', normal: '#3a86ff', dificil: '#ff8c2b', experto: '#e63946' };
 
 /** Ilustración vectorial por tema a partir de los colores de meta. */
 function trackArt(id) {
@@ -63,6 +67,23 @@ export function trackScreen(ctx) {
     });
     return card;
   });
-  const el = h('div', { class: 'cr-screen cr-enter' }, bar.el, h('div', { class: 'cr-tracks' }, cards));
+  const el = h('div', { class: 'cr-screen cr-enter' }, bar.el, h('div', { class: 'cr-tracks' }, cards), difficultyPicker(game));
   return { el, view: 'title', dim: true, onBack: () => router.go('characters') };
+}
+
+/** Selector de dificultad: se guarda al instante y lo usan las carreras contra la IA. */
+function difficultyPicker(game) {
+  const blurb = h('span', { class: 'cr-diff__blurb' });
+  const opts = DIFFICULTY_ORDER.map((id) => {
+    const b = h('button', { class: 'cr-diff__opt', type: 'button', 'data-diff': id, style: { '--c': DIFF_COLOR[id] } }, DIFFICULTIES[id].name);
+    b.addEventListener('click', () => { audio.play('uiClick'); setDifficulty(game.save, id); sync(); });
+    return b;
+  });
+  function sync() {
+    const cur = getDifficulty(game.save);
+    opts.forEach((b) => b.classList.toggle('is-active', b.dataset.diff === cur));
+    blurb.textContent = DIFFICULTIES[cur].blurb;
+  }
+  sync();
+  return h('div', { class: 'cr-diff', role: 'group', 'aria-label': 'Dificultad de la IA' }, h('span', { class: 'cr-diff__label' }, 'Rivales'), ...opts, blurb);
 }

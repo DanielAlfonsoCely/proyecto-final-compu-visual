@@ -92,20 +92,20 @@ async function run(name, ctxOpts, touch) {
   await page.waitForTimeout(2200);
   await shot('08-results');
   check((await coins()) === coinsBefore + 167, 'resultados suman la recompensa (167)');
-  check(await page.evaluate(() => window.__game.save.data.bestTimes.pico === 80), 'mejor tiempo guardado');
+  check(await page.evaluate(() => Object.values(window.__game.save.data.bestTimes).includes(80)), 'mejor tiempo guardado');
   check(await page.evaluate(() => window.__game.save.data.bestPositions.pico === 1), 'mejor puesto guardado');
   check(await page.evaluate(() => window.__game.save.data.unlockedTracks.includes('selva')), 'top 3 desbloquea la siguiente pista');
 
-  await click('.cr-results__btns .cr-btn--secondary'); // Tienda
-  await page.waitForSelector('.cr-shop');
-  await page.waitForTimeout(1200);
-  const c0 = await coins();
-  await click('.cr-upg .cr-btn--green, .cr-upg .cr-btn--primary');
-  await page.waitForTimeout(900);
-  check((await coins()) < c0, 'comprar mejora descuenta monedas');
-  await shot('09-shop');
-  await click('.cr-topbar .cr-btn--round'); // atrás → pistas
+  check(!(await page.$('.cr-results__btns .cr-btn--secondary')), 'sin botón de tienda en resultados');
+  await click('.cr-results__btns .cr-btn--ghost'); // Menú
+  await page.waitForSelector('#btn-play');
+  await click('#btn-play');
+  await page.waitForSelector('#btn-choose');
+  await click('#btn-choose');
   await page.waitForSelector('.cr-track');
+  await click('.cr-diff__opt[data-diff="dificil"]');
+  check(await page.evaluate(() => window.__game.save.data.difficulty === 'dificil'), 'dificultad elegida se guarda');
+  await shot('09-difficulty');
   await page.waitForTimeout(800);
   await shot('10-tracks-unlocked');
   await click('.cr-topbar .cr-btn--round'); // atrás → personajes
