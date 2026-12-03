@@ -9,7 +9,6 @@ import { createRaceMode } from './raceMode.js';
 import { titleScreen } from './title.js';
 import { characterScreen } from './characters.js';
 import { trackScreen } from './tracks.js';
-import { shopScreen } from './shop.js';
 import { settingsScreen } from './settings.js';
 import { audio } from '../audio/index.js';
 import { onlineScreen } from './online.js';
@@ -19,7 +18,7 @@ import { trackName } from './meta.js';
 import { createNetSession, parseRoomCode } from '../net/index.js';
 
 const SCREENS = {
-  title: titleScreen, characters: characterScreen, tracks: trackScreen, shop: shopScreen, settings: settingsScreen,
+  title: titleScreen, characters: characterScreen, tracks: trackScreen, settings: settingsScreen,
   online: onlineScreen, lobby: lobbyScreen,
 };
 
