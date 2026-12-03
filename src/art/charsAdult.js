@@ -188,7 +188,7 @@ export const CHARACTER_DEFS_ADULT = {
   },
   // ------------------------------------------------------------- Tuko, corredor de picadas nocturnas
   // Geco flaco y ágil: chaqueta de cuero sin mangas sobre camiseta, pupila rasgada, media sonrisa,
-  // lengua con piercing, llamas en el antebrazo derecho y su "77" en el hombro izquierdo.
+  // llamas en el antebrazo derecho y su "77" en el hombro izquierdo.
   tuko: {
     accent: 0x5f8f2a,
     hub: 0x5f8f2a,
@@ -229,9 +229,6 @@ export const CHARACTER_DEFS_ADULT = {
         const y = 0.36 * Math.sqrt(Math.max(0, 1 - (z / 0.48) ** 2)) - 0.04; // sobre la superficie del cráneo
         S.limb(hp(0, y, z), hp(0, y + h, z + h * 0.6), 0.075, 0.02, { color: crest, bone: 1, k: 0.03 });
       }
-      // lengua de fuera con piercing (su poder es el lengüetazo)
-      S.limb(hp(0.08, -0.13, -0.48), hp(0.13, -0.21, -0.52), 0.05, 0.045, { color: 0xb8506a, bone: 1, k: 0.03 });
-      S.sphere(hp(0.125, -0.19, -0.56), 0.022, { color: 0xcfd3da, mat: 3, bone: 1, k: 0.005 });
       // manchas oscuras pintadas
       for (const [c, r] of [[hp(0.33, 0.16, 0.05), 0.06], [hp(-0.36, 0.12, 0.12), 0.05], [hp(0.2, 0.26, 0.25), 0.05], [hp(-0.18, 0.28, 0.2), 0.055], [[0.37, 0.43, -0.15], 0.04], [[-0.4, 0.38, -0.2], 0.045]]) {
         S.paint(ball(c, r), { color: dark, soft: 0.015 });
