@@ -90,6 +90,10 @@ export function createRaceMode(ctx, trackId, characterId, { autopilot = false, n
   const mode = {
     scene: race.scene,
     race, // expuesto para pruebas (tests/smoke.mjs)
+    // en línea la carrera va al ritmo del reloj real aunque haya pocos fps o la pestaña esté oculta;
+    // las físicas se subdividen en pasos de 1/30 s, así que un frame largo no las rompe
+    maxDt: net ? 1 : undefined,
+    runHidden: !!net,
     setPaused,
     update(dt, time) {
       if (game.input.edges.pause) togglePause();
