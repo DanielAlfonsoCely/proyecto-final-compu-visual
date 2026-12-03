@@ -127,6 +127,6 @@ Desbloqueo: Pico Escarcha está abierta. Selva Eco se abre al quedar top 3 en Pi
 Título → Selección de personaje → Selección de pista → Carrera (catapulta, carrera, meta) → Resultados (posición, tiempo, monedas) → (Tienda de mejoras disponible desde el título y desde resultados).
 
 ## 9. Estilo visual y de audio
-- Low-poly colorido con sombreado suave, sombras, niebla atmosférica y cielo degradado. Personajes caricaturescos con ojos grandes.
+- Low-poly colorido con sombreado suave, sombras, niebla atmosférica y cielo degradado. Personajes con estilo cartoon adulto: cada uno es una sola malla esculpida en código (SDF + Surface Nets, `src/art/sdf.js`), con ojos de párpado caído, tatuajes y cicatrices por calcomanía donde tienen sentido.
 - Partículas: polvo al derrapar, chispas de mini-turbo (azul/naranja), llamas de boost, polvo de aterrizaje, brillo de monedas, nieve, brasas.
 - Audio sintetizado: motor (tono que sube con la velocidad), derrape, boost, moneda, caja, salto, aterrizaje, choque, cuenta regresiva, catapulta y música en bucle por pista (patrón simple con WebAudio).

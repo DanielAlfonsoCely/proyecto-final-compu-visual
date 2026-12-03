@@ -58,6 +58,40 @@ function strip(pts, r) {
 /** Rotación desde ángulos de Euler (atajo para orientar aros y discos). */
 const rot = (x, y = 0, z = 0) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z));
 
+/** Atajo: convierte coordenadas de la cabeza en coordenadas del driver. */
+const headSpace = (H) => (x, y, z) => [x + H[0], y + H[1], z + H[2]];
+
+/** Elipsoide del tronco (para limitar pinturas al pecho y no mancharlas en brazos o cuello). */
+const torsoShell = (r = [0.42, 0.42, 0.36], pad = 1.08) => (x, y, z) => Math.hypot(x / r[0], (y - 0.3) / r[1], (z - 0.03) / r[2]) - pad;
+
+/** Tronco con trapecios y cuello. */
+function torsoBase(S, { color, mat = 2, r = [0.42, 0.42, 0.36], neck, neckR = 0.14 }) {
+  S.ellipsoid([0, 0.3, 0.03], r, { color, mat, k: 0.08 });
+  for (const sx of [-1, 1]) S.ellipsoid([sx * 0.2, 0.54, 0.05], [0.17, 0.1, 0.13], { color, mat, k: 0.1 });
+  S.limb([0, 0.5, 0.02], [0, 0.85, -0.03], neckR, neckR - 0.01, { color: neck, k: 0.07 });
+}
+
+/** Cola como cadena de extremidades sobre una curva suave (hueso 2). */
+function sculptTail(S, T, pts, radius, colorAt, { n = 8, k = 0.05 } = {}) {
+  const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(p[0] + T[0], p[1] + T[1], p[2] + T[2])));
+  for (let i = 0; i < n; i++) {
+    const a = curve.getPoint(i / n), b = curve.getPoint((i + 1) / n);
+    S.limb(a.toArray(), b.toArray(), radius(i / n), radius((i + 1) / n), { color: colorAt(i, n), bone: 2, k });
+  }
+}
+
+/** Antebrazo descubierto (manga arremangada): pinta el antebrazo con el color de la piel. */
+function bareForearms(S, color, r = 0.11) {
+  for (const sx of [-1, 1]) S.paint(strip([[sx * 0.43, 0.35, -0.3], [sx * 0.17, 0.34, -0.69]], r), { color, mat: 0, soft: 0.012 });
+}
+
+// posiciones de calcomanía que se repiten
+/** Color de párpado a partir del color de piel original. */
+const mixLid = (hex) => desat(hex, 0.4, -0.08);
+
+const RIGHT_FOREARM = { p: [0.33, 0.39, -0.5], n: [0.6, 0.7, -0.3], rot: 0.6 };
+const RIGHT_UPPERARM = { p: [0.5, 0.44, -0.16], n: [1, 0.25, 0.2], rot: 0.15 };
+
 export const CHARACTER_DEFS_ADULT = {
   // ------------------------------------------------------------- Bruno, leñador callado
   // Tres zarpazos sobre el ojo izquierdo (el ojo queda entrecerrado), barba, camisa de franela
@@ -422,6 +456,508 @@ export const CHARACTER_DEFS_ADULT = {
           });
         }
       }
+    },
+  },
+  // ------------------------------------------------------------- Nilo, ex acróbata de circo
+  // Rana seria y fibrosa: cinta en las muñecas, carpa koi entre olas en la espalda (asoma sobre el
+  // respaldo, se ve desde la cámara de carrera), mirada de quien ya se cayó del trapecio.
+  nilo: {
+    headPos: [0, 0.98, -0.03],
+    eyesPos: [0, 0.25, -0.22],
+    tailPos: [0, 0, 0.3],
+    sculpt(S, furIn) {
+      const skin = desat(furIn, 0.45, -0.1), belly = desat(0xfff1a8, 0.5, -0.1), spot = shade(skin, -0.14);
+      const tape = 0xd8d4c8;
+      const hp = headSpace(this.headPos);
+      torsoBase(S, { color: skin, mat: 0, r: [0.42, 0.4, 0.36], neck: skin, neckR: 0.19 });
+      S.paint((x, y, z) => Math.max(Math.hypot(x / 0.3, (y - 0.3) / 0.36) - 1, z + 0.12, torsoShell()(x, y, z)), { color: belly, soft: 0.03 });
+      S.ellipsoid(hp(0, 0, 0), [0.55, 0.3, 0.46], { color: skin, bone: 1, k: 0.12 });
+      S.ellipsoid(hp(0, -0.1, -0.06), [0.5, 0.19, 0.45], { color: belly, bone: 1, k: 0.05 });
+      for (const sx of [-1, 1]) {
+        S.sphere(hp(sx * 0.24, 0.2, -0.13), 0.17, { color: skin, bone: 1, k: 0.06 });
+        S.limb(hp(sx * 0.13, 0.36, -0.25), hp(sx * 0.36, 0.34, -0.17), 0.05, 0.04, { color: spot, bone: 1, k: 0.04 });
+        S.carve('sphere', [hp(sx * 0.24, 0.25, -0.22), 0.125], { bone: 1, k: 0.02 });
+        S.paint(ball(hp(sx * 0.06, 0.06, -0.45), 0.02), { color: spot, soft: 0.008 });
+      }
+      for (const [c, r] of [[hp(0.3, 0.16, 0.18), 0.06], [hp(-0.28, 0.18, 0.22), 0.05], [hp(0, 0.27, 0.1), 0.055], [[0.2, 0.42, 0.26], 0.06], [[-0.22, 0.3, 0.3], 0.06], [[0.36, 0.44, -0.12], 0.04]]) {
+        S.paint(ball(c, r), { color: spot, soft: 0.015 });
+      }
+      sculptArms(S, { color: skin, sh: 0.34, el: 0.41, r: [0.13, 0.105, 0.085, 0.072], hand(S2, hd, sx, wr) {
+        S2.sphere(wr, 0.088, { color: tape, mat: 2, k: 0.015 });
+        S2.sphere(hd, 0.085, { color: skin, k: 0.03 });
+        for (let f = 0; f < 3; f++) {
+          const a = (f - 1) * 0.45;
+          S2.sphere([hd[0] + Math.sin(a) * 0.08, hd[1] + 0.05, hd[2] - Math.cos(a) * 0.08], 0.048, { color: desat(0xffb703, 0.45, -0.1), k: 0.02 });
+        }
+        void sx;
+      } });
+    },
+    eyes(b) {
+      adultEyes(b, { spread: 0.24, r: 0.11, out: 0.3, flat: 0.8, lid: desat(0x3a86ff, 0.45, -0.1), iris: 0xb08a2a, drop: [0.55, 0.6], tilt: 0.15 });
+    },
+    tattoos: {
+      torso: [{ design: 'koi', p: [0, 0.6, 0.26], n: [0, 0.6, 1], size: [0.3, 0.3], depth: 0.2, rot: 0 }],
+      head: [{ design: 'bocaSeria', p: [0, 0.96, -0.5], n: [0, 0, -1], size: [0.44, 0.1], depth: 0.12, rot: 0 }],
+    },
+  },
+
+  // ------------------------------------------------------------- Kiko, contrabandista
+  // Mapache de gorro de lana y chaqueta militar: oreja mordida, corte en la nariz, diente de oro,
+  // palillo en la boca y el conteo de días tatuado en el antebrazo.
+  kiko: {
+    headPos: [0, 1.0, -0.03],
+    eyesPos: [0, 0.06, -0.36],
+    tailPos: [0, 0.14, 0.32],
+    sculpt(S, furIn) {
+      const fur = desat(furIn, 0.4, -0.08), mask = 0x24262e, white = 0xd8d6d0, jacket = 0x4b5136, cap = 0x2b2a30;
+      const H = this.headPos, hp = headSpace(H);
+      torsoBase(S, { color: jacket, neck: fur });
+      S.torus([0, 0.62, 0], 0.16, 0.05, { color: shade(jacket, -0.04), mat: 2, k: 0.04, q: rot(0.15) });
+      S.ellipsoid(hp(0, 0, 0), [0.47, 0.42, 0.45], { color: fur, bone: 1, k: 0.1 });
+      S.limb(hp(0, -0.1, -0.3), hp(0, -0.13, -0.56), 0.15, 0.08, { color: white, bone: 1, k: 0.06 });
+      S.ellipsoid(hp(0, -0.11, -0.62), [0.065, 0.05, 0.05], { color: 0x1b1a1c, mat: 3, bone: 1, k: 0.02 });
+      for (const sx of [-1, 1]) {
+        S.limb(hp(sx * 0.36, -0.08, -0.1), hp(sx * 0.52, -0.16, -0.02), 0.1, 0.02, { color: white, bone: 1, k: 0.04 });
+        S.limb(hp(sx * 0.33, 0.28, 0.02), hp(sx * 0.48, 0.5, 0.03), 0.13, 0.03, { color: fur, bone: 1, k: 0.05 });
+        S.paint(ball(hp(sx * 0.15, 0.22, -0.37), 0.055), { color: white, soft: 0.015 });
+        S.carve('sphere', [hp(sx * 0.16, 0.06, -0.36), 0.09], { bone: 1, k: 0.02 });
+      }
+      S.carve('sphere', [hp(-0.5, 0.47, 0.0), 0.06], { bone: 1, k: 0.01 }); // mordida en la oreja izquierda
+      // antifaz oscuro sobre los ojos
+      S.paint((x, y, z) => Math.max(Math.abs(y - (H[1] + 0.06)) - 0.1 + Math.abs(x) * 0.15, z - (H[2] - 0.15), Math.abs(x) - 0.36), { color: mask, soft: 0.02 });
+      // gorro de lana con borde enrollado
+      S.ellipsoid(hp(0, 0.12, 0.03), [0.5, 0.42, 0.5], { color: cap, mat: 2, bone: 1, k: 0.015, above: H[1] + 0.22 });
+      S.torus(hp(0, 0.23, 0.03), 0.47, 0.055, { color: shade(cap, 0.04), mat: 2, bone: 1, k: 0.015 });
+      // diente de oro y palillo
+      S.sphere(hp(0.04, -0.2, -0.5), 0.026, { color: 0xd4af37, mat: 3, bone: 1, k: 0.004 });
+      S.limb(hp(-0.05, -0.2, -0.52), hp(-0.2, -0.17, -0.62), 0.02, 0.016, { color: 0xd8b98a, bone: 1, k: 0.004 });
+      sculptArms(S, { color: jacket, hand(S2, hd) {
+        S2.ellipsoid(hd, [0.1, 0.08, 0.1], { color: 0x3a3c44, k: 0.03 });
+        for (let f = 0; f < 5; f++) {
+          const a = (f - 2) * 0.3;
+          S2.sphere([hd[0] + Math.sin(a) * 0.08, hd[1] + 0.06, hd[2] - Math.cos(a) * 0.06], 0.032, { color: 0x3a3c44, k: 0.015 });
+        }
+      } });
+      bareForearms(S, fur);
+      sculptTail(S, this.tailPos, [[0, 0, 0], [-0.05, 0.25, 0.3], [-0.2, 0.45, 0.62], [-0.38, 0.6, 0.78], [-0.5, 0.8, 0.75]],
+        (t) => 0.08 + Math.sin(t * Math.PI * 0.9) * 0.08, (i) => (i % 2 ? 0x34383f : 0x9aa1ab), { n: 8 });
+    },
+    eyes(b) {
+      adultEyes(b, { spread: 0.16, r: 0.085, out: 0.2, lid: mixLid(0x8d99ae), iris: 0x5a3a1c, drop: [0.6, 0.55], tilt: 0.28 });
+    },
+    tattoos: {
+      torso: [{ design: 'conteo', ...RIGHT_FOREARM, size: [0.15, 0.15], depth: 0.2 }],
+      head: [
+        { design: 'cortada', p: [0.03, 0.97, -0.56], n: [0, 0.6, -1], size: [0.11, 0.11], depth: 0.1, rot: 0.5 },
+        { design: 'bocaLadeada', p: [0, 0.8, -0.55], n: [0, -0.5, -1], size: [0.16, 0.07], depth: 0.1, rot: 0 },
+      ],
+    },
+  },
+
+  // ------------------------------------------------------------- Pipo, veterano polar
+  // Pingüino de expediciones: gorro de lana gastado sin pompón, bufanda raída, pico astillado y
+  // ancla con brújula tatuada en la aleta.
+  pipo: {
+    headPos: [0, 1.0, -0.03],
+    eyesPos: [0, 0.08, -0.37],
+    tailPos: [0, 0.02, 0.34],
+    sculpt(S) {
+      const body = 0x1f2a3a, white = 0xd9d6cc, beak = desat(0xff9f1c, 0.45, -0.12), cap = 0x5a6b78, scarf = 0x7a8fa0;
+      const H = this.headPos, hp = headSpace(H);
+      torsoBase(S, { color: body, mat: 0, neck: body, neckR: 0.17 });
+      S.paint((x, y, z) => Math.max(Math.hypot(x / 0.3, (y - 0.32) / 0.4) - 1, z + 0.1, torsoShell()(x, y, z)), { color: white, soft: 0.03 });
+      S.ellipsoid(hp(0, 0, 0), [0.45, 0.43, 0.45], { color: body, bone: 1, k: 0.1 });
+      // antifaz blanco: dos lóbulos sobre los ojos y la barbilla
+      for (const [c, r] of [[hp(-0.15, 0.06, -0.3), 0.2], [hp(0.15, 0.06, -0.3), 0.2], [hp(0, -0.14, -0.27), 0.24]]) {
+        S.paint((x, y, z) => Math.max(ball(c, r)(x, y, z), z - (H[2] - 0.12)), { color: white, soft: 0.02 });
+      }
+      // pico con la punta astillada
+      S.limb(hp(0, -0.03, -0.38), hp(0, -0.08, -0.64), 0.11, 0.03, { color: beak, mat: 3, bone: 1, k: 0.04 });
+      S.limb(hp(0, -0.11, -0.38), hp(0, -0.14, -0.56), 0.08, 0.03, { color: shade(beak, -0.08), mat: 3, bone: 1, k: 0.03 });
+      S.carve('sphere', [hp(0.05, -0.06, -0.6), 0.045], { bone: 1, k: 0.01 });
+      for (const sx of [-1, 1]) S.carve('sphere', [hp(sx * 0.15, 0.08, -0.37), 0.088], { bone: 1, k: 0.02 });
+      // gorro gastado y bufanda raída
+      S.ellipsoid(hp(0, 0.12, 0.02), [0.49, 0.44, 0.49], { color: cap, mat: 2, bone: 1, k: 0.015, above: H[1] + 0.2 });
+      S.torus(hp(0, 0.21, 0.02), 0.46, 0.055, { color: shade(cap, -0.04), mat: 2, bone: 1, k: 0.015 });
+      S.carve('sphere', [hp(0.3, 0.45, 0.15), 0.05], { bone: 1, k: 0.01 }); // agujero en el gorro
+      S.torus([0, 0.66, -0.01], 0.17, 0.07, { color: scarf, mat: 2, k: 0.03, q: rot(0.12) });
+      S.limb([0.12, 0.62, -0.18], [0.18, 0.36, -0.3], 0.065, 0.055, { color: scarf, mat: 2, k: 0.03 });
+      for (let i = 0; i < 4; i++) S.limb([0.13 + i * 0.03, 0.34, -0.3], [0.12 + i * 0.035, 0.27, -0.31], 0.018, 0.012, { color: scarf, mat: 2, k: 0.008 });
+      // aletas
+      sculptArms(S, { color: body, r: [0.12, 0.1, 0.085, 0.07], hand(S2, hd, sx) {
+        S2.ellipsoid(hd, [0.13, 0.05, 0.13], { color: body, k: 0.03, q: rot(0, 0, sx * 0.3) });
+      } });
+      S.limb([0, 0.05, 0.36], [0, -0.05, 0.5], 0.08, 0.02, { color: body, bone: 2, k: 0.04 });
+    },
+    eyes(b) {
+      adultEyes(b, { spread: 0.15, r: 0.08, out: 0.2, lid: 0x1f2a3a, iris: 0x2a2626, drop: [0.62, 0.6], tilt: 0.18 });
+    },
+    tattoos: {
+      torso: [{ design: 'ancla', ...RIGHT_UPPERARM, p: [0.47, 0.44, -0.16], size: [0.18, 0.18], depth: 0.3 }],
+      head: [{ design: 'bocaSeria', p: [0, 0.87, -0.55], n: [0, -0.4, -1], size: [0.14, 0.06], depth: 0.1, rot: 0 }],
+    },
+  },
+
+  // ------------------------------------------------------------- Lila, mecánica de motocross
+  // Coneja de overol con grasa: bandana en vez de lazo, varios piercings en la oreja derecha y una
+  // zanahoria old school con cinta "TURBO" en el antebrazo.
+  lila: {
+    headPos: [0, 1.0, -0.03],
+    eyesPos: [0, 0.07, -0.325],
+    tailPos: [0, 0.1, 0.36],
+    sculpt(S, furIn) {
+      const fur = desat(furIn, 0.6, -0.15), inner = desat(0xff8fab, 0.5, -0.12), suit = 0x5b6b7a, grease = 0x2a2828, band = 0x2f3e5e;
+      const H = this.headPos, hp = headSpace(H);
+      torsoBase(S, { color: suit, neck: fur, r: [0.4, 0.42, 0.35] });
+      S.paint((x, y, z) => Math.max(Math.abs(x) - 0.014, z + 0.1, y - 0.62, -y), { color: 0x2a2f36, mat: 3, soft: 0.006 }); // cremallera
+      S.ellipsoid(hp(0, 0, 0), [0.42, 0.4, 0.42], { color: fur, bone: 1, k: 0.1 });
+      for (const sx of [-1, 1]) {
+        S.ellipsoid(hp(sx * 0.1, -0.14, -0.33), [0.12, 0.1, 0.1], { color: 0xe3ddd2, bone: 1, k: 0.05 });
+        S.ellipsoid(hp(sx * 0.025, -0.25, -0.38), [0.024, 0.04, 0.016], { color: 0xf2efe6, bone: 1, k: 0.005 });
+        // orejas largas con el interior pintado
+        const a = hp(sx * 0.14, 0.3, 0.05), b = hp(sx * 0.24, 0.95, 0.12);
+        S.limb(a, b, 0.1, 0.065, { color: fur, bone: 1, k: 0.05 });
+        S.paint((x, y, z) => Math.max(strip([a, b], 0.075)(x, y, z), z - (a[2] - 0.03)), { color: inner, soft: 0.015 });
+        S.carve('sphere', [hp(sx * 0.15, 0.07, -0.325), 0.095], { bone: 1, k: 0.02 });
+      }
+      S.ellipsoid(hp(0, -0.08, -0.43), [0.045, 0.035, 0.03], { color: inner, mat: 3, bone: 1, k: 0.01 });
+      for (let i = 0; i < 4; i++) {
+        S.torus(hp(0.27 + i * 0.005, 0.45 + i * 0.1, 0.08 + i * 0.005), 0.035, 0.016, { color: 0xc8ccd2, mat: 3, bone: 1, k: 0.003, q: rot(0, 0, Math.PI / 2) });
+      }
+      // bandana con nudo atrás
+      S.torus(hp(0, 0.17, 0.02), 0.41, 0.05, { color: band, mat: 2, bone: 1, k: 0.012, q: rot(0.25) });
+      S.sphere(hp(0, 0.12, 0.44), 0.065, { color: band, mat: 2, bone: 1, k: 0.02 });
+      for (const sx of [-1, 1]) S.limb(hp(0, 0.1, 0.46), hp(sx * 0.1, -0.1, 0.52), 0.045, 0.025, { color: band, mat: 2, bone: 1, k: 0.015 });
+      // grasa en la mejilla y el pecho
+      S.paint(ball(hp(0.22, -0.1, -0.32), 0.05), { color: grease, soft: 0.035 });
+      S.paint(ball([0.15, 0.36, -0.33], 0.06), { color: grease, soft: 0.04 });
+      sculptArms(S, { color: suit, sh: 0.34, el: 0.41, r: [0.13, 0.105, 0.088, 0.075], hand(S2, hd) {
+        S2.ellipsoid(hd, [0.095, 0.08, 0.1], { color: fur, k: 0.03 });
+        for (let f = 0; f < 4; f++) {
+          const a = (f - 1.5) * 0.33;
+          S2.sphere([hd[0] + Math.sin(a) * 0.075, hd[1] + 0.06, hd[2] - Math.cos(a) * 0.06], 0.034, { color: fur, k: 0.015 });
+        }
+      } });
+      bareForearms(S, fur, 0.1);
+      S.sphere(this.tailPos, 0.1, { color: 0xe3ddd2, bone: 2, k: 0.04 });
+    },
+    eyes(b) {
+      adultEyes(b, { spread: 0.15, r: 0.085, out: 0.2, flat: 0.55, lid: desat(0xf4c6dc, 0.6, -0.15), iris: 0x5a4a7a, drop: [0.45, 0.5], tilt: 0.25 });
+    },
+    tattoos: {
+      torso: [{ design: 'zanahoria', ...RIGHT_FOREARM, size: [0.15, 0.15], depth: 0.2 }],
+      head: [{ design: 'bocaLadeada', p: [0, 0.77, -0.43], n: [0, -0.4, -1], size: [0.15, 0.06], depth: 0.1, rot: 0 }],
+    },
+  },
+
+  // ------------------------------------------------------------- Toto, ex tanquista
+  // El mayor de la parrilla: caparazón agrietado con parches soldados y remaches, cejas blancas
+  // pobladas, gafas de soldador y una insignia militar ya desvanecida en el brazo.
+  toto: {
+    headPos: [0, 1.02, -0.06],
+    eyesPos: [0, 0.06, -0.36],
+    tailPos: [0, 0.0, 0.5],
+    sculpt(S, furIn) {
+      const skin = desat(furIn, 0.5, -0.1), light = shade(skin, 0.1), shell = 0x5a4632, plast = 0xb8a57a, metal = 0x6a6e74;
+      const H = this.headPos, hp = headSpace(H);
+      torsoBase(S, { color: skin, mat: 0, neck: skin, neckR: 0.13 });
+      S.paint((x, y, z) => Math.max(Math.hypot(x / 0.32, (y - 0.3) / 0.4) - 1, z + 0.1, torsoShell()(x, y, z)), { color: plast, mat: 2, soft: 0.02 });
+      // caparazón: domo con surcos, grietas y parches soldados
+      S.ellipsoid([0, 0.42, 0.24], [0.5, 0.48, 0.32], { color: shell, mat: 2, k: 0.04 });
+      for (const y of [0.3, 0.55]) S.carve('limb', [[-0.45, y, 0.5], [0.45, y, 0.5], 0.028, 0.028], { k: 0.01 });
+      S.carve('limb', [[0, 0.1, 0.55], [0, 0.85, 0.5], 0.028, 0.028], { k: 0.01 });
+      S.carve('limb', [[-0.3, 0.75, 0.42], [-0.18, 0.62, 0.53], 0.024, 0.02], { k: 0.008 });
+      S.carve('limb', [[-0.18, 0.62, 0.53], [-0.24, 0.45, 0.55], 0.02, 0.016], { k: 0.008 });
+      for (const [c, q] of [[[0.24, 0.66, 0.46], rot(-0.6, 0.4)], [[-0.3, 0.22, 0.48], rot(0.2, -0.5)]]) {
+        S.ellipsoid(c, [0.11, 0.09, 0.03], { color: metal, mat: 3, k: 0.01, q });
+        for (const [dx, dy] of [[-0.07, -0.05], [0.07, -0.05], [-0.07, 0.05], [0.07, 0.05]]) {
+          S.sphere([c[0] + dx, c[1] + dy, c[2] + 0.02], 0.022, { color: shade(metal, 0.1), mat: 3, k: 0.004 });
+        }
+      }
+      // cabeza: hocico de pico, fosas, cejas blancas y gafas de soldador
+      S.ellipsoid(hp(0, 0, 0), [0.4, 0.36, 0.42], { color: skin, bone: 1, k: 0.1 });
+      S.ellipsoid(hp(0, -0.08, -0.32), [0.22, 0.17, 0.18], { color: light, bone: 1, k: 0.06 });
+      for (const sx of [-1, 1]) {
+        S.paint(ball(hp(sx * 0.05, -0.02, -0.49), 0.02), { color: shade(skin, -0.2), soft: 0.008 });
+        S.carve('sphere', [hp(sx * 0.15, 0.06, -0.36), 0.09], { bone: 1, k: 0.02 });
+        S.limb(hp(sx * 0.06, 0.16, -0.38), hp(sx * 0.24, 0.2, -0.31), 0.05, 0.04, { color: 0xe8e4da, bone: 1, k: 0.02 });
+        S.limb(hp(sx * 0.24, 0.2, -0.31), hp(sx * 0.31, 0.14, -0.26), 0.035, 0.015, { color: 0xe8e4da, bone: 1, k: 0.015 });
+        S.torus(hp(sx * 0.13, 0.27, -0.33), 0.08, 0.03, { color: 0x8a6a2a, mat: 3, bone: 1, k: 0.01, q: rot(Math.PI / 2 - 0.6, sx * 0.25) });
+        S.ellipsoid(hp(sx * 0.13, 0.27, -0.335), [0.07, 0.07, 0.025], { color: 0x2f4a3a, mat: 3, bone: 1, k: 0.005, q: rot(-0.6, sx * 0.25) });
+      }
+      S.torus(hp(0, 0.24, 0.0), 0.38, 0.03, { color: 0x3a2a1e, mat: 2, bone: 1, k: 0.01, q: rot(0.3) });
+      sculptArms(S, { color: skin, hand(S2, hd) {
+        S2.ellipsoid(hd, [0.11, 0.085, 0.11], { color: skin, k: 0.03 });
+        for (let f = 0; f < 3; f++) {
+          const a = (f - 1) * 0.4;
+          const b0 = [hd[0] + Math.sin(a) * 0.08, hd[1] + 0.05, hd[2] - Math.cos(a) * 0.08];
+          S2.limb(b0, [b0[0], b0[1] - 0.02, b0[2] - 0.06], 0.026, 0.01, { color: 0xd9ceb0, mat: 3, k: 0.01 });
+        }
+      } });
+      S.limb([0, 0.02, 0.48], [0, -0.06, 0.62], 0.07, 0.02, { color: skin, bone: 2, k: 0.04 });
+    },
+    eyes(b) {
+      adultEyes(b, { spread: 0.15, r: 0.085, out: 0.2, lid: desat(0x7cb518, 0.5, -0.1), iris: 0x3a2a1a, drop: [0.62, 0.6], tilt: 0.12 });
+    },
+    tattoos: {
+      torso: [{ design: 'insignia', ...RIGHT_UPPERARM, p: [0.5, 0.43, -0.16], size: [0.18, 0.18], depth: 0.3 }],
+      head: [{ design: 'bocaSeria', p: [0, 0.86, -0.5], n: [0, -0.4, -1], size: [0.18, 0.08], depth: 0.1, rot: 0 }],
+    },
+  },
+
+  // ------------------------------------------------------------- Rufo, prestamista de barrio
+  // Cerdo con chaleco y sombrero de ala corta: cadena gruesa de oro, anillos, diente de oro, corte en
+  // el hocico y "$" con un dado tatuados en los nudillos de la mano derecha.
+  rufo: {
+    headPos: [0, 1.0, -0.04],
+    eyesPos: [0, 0.07, -0.37],
+    tailPos: [0, 0.1, 0.38],
+    sculpt(S, furIn) {
+      const skin = desat(furIn, 0.55, -0.12), snout = shade(skin, 0.06), shirt = 0xd6d0c2, vest = 0x3a2f2a, hat = 0x2b2826, gold = 0xc9a23a;
+      const H = this.headPos, hp = headSpace(H);
+      torsoBase(S, { color: shirt, neck: skin, r: [0.48, 0.44, 0.4], neckR: 0.17 });
+      S.paint((x, y, z) => Math.max(0.09 - Math.abs(x), torsoShell([0.48, 0.44, 0.4], 1.06)(x, y, z), y - 0.62), { color: vest, mat: 2, soft: 0.01 });
+      S.ellipsoid(hp(0, 0, 0), [0.47, 0.43, 0.45], { color: skin, bone: 1, k: 0.1 });
+      for (const sx of [-1, 1]) {
+        S.ellipsoid(hp(sx * 0.22, -0.16, -0.15), [0.2, 0.17, 0.2], { color: skin, bone: 1, k: 0.1 });
+        S.limb(hp(sx * 0.28, 0.3, -0.02), hp(sx * 0.4, 0.4, -0.2), 0.1, 0.02, { color: skin, bone: 1, k: 0.04 });
+        S.carve('sphere', [hp(sx * 0.05, -0.08, -0.56), 0.035], { bone: 1, k: 0.01 });
+        S.carve('sphere', [hp(sx * 0.16, 0.07, -0.37), 0.09], { bone: 1, k: 0.02 });
+        S.limb(hp(sx * 0.07, 0.18, -0.4), hp(sx * 0.25, 0.2, -0.32), 0.035, 0.03, { color: shade(skin, -0.2), bone: 1, k: 0.02 });
+      }
+      S.limb(hp(0, -0.08, -0.38), hp(0, -0.08, -0.52), 0.16, 0.15, { color: snout, bone: 1, k: 0.04 });
+      // sombrero de ala corta con cinta
+      S.ellipsoid(hp(0, 0.38, 0.02), [0.32, 0.22, 0.32], { color: hat, mat: 2, bone: 1, k: 0.01, above: H[1] + 0.3 });
+      S.ellipsoid(hp(0, 0.31, 0.02), [0.5, 0.03, 0.5], { color: hat, mat: 2, bone: 1, k: 0.02 });
+      S.torus(hp(0, 0.35, 0.02), 0.315, 0.035, { color: 0x7a2a2a, mat: 2, bone: 1, k: 0.006 });
+      S.sphere(hp(0.04, -0.21, -0.48), 0.026, { color: gold, mat: 3, bone: 1, k: 0.004 });
+      // cadena gruesa de oro
+      for (let i = 0; i < 9; i++) {
+        const a = -1.2 + (i / 8) * 2.4;
+        S.torus([Math.sin(a) * 0.25, 0.6 - Math.cos(a) * 0.06, -Math.cos(a) * 0.28 + 0.02], 0.04, 0.02, { color: gold, mat: 3, k: 0.004, q: rot(i % 2 ? 0 : Math.PI / 2, a) });
+      }
+      sculptArms(S, { color: shirt, r: [0.15, 0.13, 0.11, 0.09], hand(S2, hd) {
+        S2.ellipsoid(hd, [0.12, 0.095, 0.11], { color: skin, k: 0.035 });
+        for (let f = 0; f < 4; f++) {
+          const a = (f - 1.5) * 0.35;
+          const c = [hd[0] + Math.sin(a) * 0.085, hd[1] + 0.065, hd[2] - Math.cos(a) * 0.065];
+          S2.sphere(c, 0.042, { color: skin, k: 0.02 });
+          if (f % 2) S2.torus([c[0], c[1] - 0.01, c[2] + 0.02], 0.04, 0.016, { color: gold, mat: 3, k: 0.004, q: rot(Math.PI / 2, a) });
+        }
+      } });
+      sculptTail(S, this.tailPos, [[0, 0, 0], [0.08, 0.06, 0.06], [0.04, 0.14, 0.1], [-0.04, 0.1, 0.06]], () => 0.035, () => skin, { n: 4, k: 0.02 });
+    },
+    eyes(b) {
+      adultEyes(b, { spread: 0.16, r: 0.08, out: 0.2, lid: desat(0xff9eb5, 0.55, -0.12), iris: 0x4a3420, drop: [0.6, 0.55], tilt: 0.3 });
+    },
+    tattoos: {
+      torso: [{ design: 'dolarDados', p: [0.17, 0.43, -0.69], n: [0, 1, 0.15], size: [0.17, 0.17], depth: 0.1, rot: Math.PI }],
+      head: [
+        { design: 'cortada', p: [-0.06, 0.97, -0.6], n: [0, 0.3, -1], size: [0.12, 0.12], depth: 0.1, rot: 0 },
+        { design: 'bocaLadeada', p: [0, 0.79, -0.48], n: [0, -0.4, -1], size: [0.18, 0.07], depth: 0.1, rot: 0 },
+      ],
+    },
+  },
+
+  // ------------------------------------------------------------- Zuri, ingeniera alcanzada por un rayo
+  // Búho con guantes aislantes y gafas de protección: el ala izquierda tiene la quemadura ramificada que
+  // deja un rayo (figura de Lichtenberg) y plumas chamuscadas.
+  zuri: {
+    headPos: [0, 1.0, -0.03],
+    eyesPos: [0, 0.05, -0.36],
+    tailPos: [0, 0.05, 0.38],
+    sculpt(S, furIn) {
+      const fur = desat(furIn, 0.3, -0.05), disc = 0xd9c7a8, rim = 0x5a3a24, belly = 0xcbb894, burnt = 0x2a2220, glove = 0xb8692a;
+      const H = this.headPos, hp = headSpace(H);
+      torsoBase(S, { color: fur, mat: 0, neck: fur, neckR: 0.18 });
+      S.paint((x, y, z) => Math.max(Math.hypot(x / 0.3, (y - 0.3) / 0.4) - 1, z + 0.1, torsoShell()(x, y, z)), { color: belly, soft: 0.03 });
+      S.paint(strip([[-0.3, 0.6, -0.25], [0.25, 0.1, -0.36]], 0.04), { color: 0x3e3a32, mat: 2, soft: 0.008 }); // correa de herramientas
+      S.ellipsoid(hp(0, 0, 0), [0.46, 0.44, 0.44], { color: fur, bone: 1, k: 0.1 });
+      // disco facial de dos lóbulos con borde oscuro
+      for (const sx of [-1, 1]) {
+        const c = hp(sx * 0.15, 0.03, -0.3);
+        S.paint((x, y, z) => Math.max(ball(c, 0.23)(x, y, z), z - (H[2] - 0.15)), { color: rim, soft: 0.01 });
+        S.paint((x, y, z) => Math.max(ball(c, 0.2)(x, y, z), z - (H[2] - 0.15)), { color: disc, soft: 0.015 });
+        S.limb(hp(sx * 0.27, 0.3, -0.06), hp(sx * 0.38, 0.56, 0), 0.08, 0.015, { color: fur, bone: 1, k: 0.04 });
+        S.carve('sphere', [hp(sx * 0.15, 0.05, -0.36), 0.12], { bone: 1, k: 0.02 });
+        S.torus(hp(sx * 0.15, 0.3, -0.34), 0.09, 0.03, { color: 0x3a3f4f, mat: 3, bone: 1, k: 0.01, q: rot(Math.PI / 2 - 0.6, sx * 0.25) });
+        S.ellipsoid(hp(sx * 0.15, 0.3, -0.345), [0.08, 0.08, 0.025], { color: 0xbfd6dc, mat: 3, bone: 1, k: 0.005, q: rot(-0.6, sx * 0.25) });
+      }
+      S.limb(hp(0, -0.02, -0.42), hp(0, -0.15, -0.48), 0.06, 0.015, { color: 0x3a3330, mat: 3, bone: 1, k: 0.02 });
+      // plumas chamuscadas: penacho izquierdo y punta del ala
+      S.paint(ball(hp(-0.38, 0.55, 0), 0.07), { color: burnt, soft: 0.03 });
+      S.paint(ball([-0.42, 0.36, -0.3], 0.08), { color: burnt, soft: 0.04 });
+      sculptArms(S, { color: fur, r: [0.15, 0.125, 0.1, 0.085], hand(S2, hd, sx, wr) {
+        S2.sphere(wr, 0.1, { color: glove, mat: 2, k: 0.02 });
+        S2.ellipsoid(hd, [0.115, 0.095, 0.11], { color: glove, mat: 2, k: 0.035 });
+        for (let f = 0; f < 3; f++) {
+          const a = (f - 1) * 0.42;
+          S2.sphere([hd[0] + Math.sin(a) * 0.08, hd[1] + 0.07, hd[2] - Math.cos(a) * 0.06], 0.045, { color: glove, mat: 2, k: 0.02 });
+        }
+        void sx;
+      } });
+      for (let i = 0; i < 5; i++) {
+        const a = (i - 2) * 0.3;
+        S.limb([0, 0.05, 0.36], [Math.sin(a) * 0.22, -0.02, 0.36 + Math.cos(a) * 0.22], 0.05, 0.03, { color: i === 0 ? burnt : fur, bone: 2, k: 0.03 });
+      }
+    },
+    eyes(b) {
+      adultEyes(b, { spread: 0.15, r: 0.11, out: 0.2, lid: desat(0x9c6644, 0.3, -0.05), iris: 0xd99a2b, drop: [0.5, 0.42], tilt: 0.2 });
+    },
+    tattoos: {
+      torso: [{ design: 'lichtenberg', p: [-0.5, 0.42, -0.18], n: [-1, 0.3, 0.1], size: [0.26, 0.26], depth: 0.32, rot: -0.3 }],
+    },
+  },
+
+  // ------------------------------------------------------------- Misu, ladrona callejera
+  // Gata calicó de camiseta negra: punta de la oreja izquierda cortada (marca de gato callejero),
+  // corte que le cruza el ojo derecho, collar de cuero con tachas y una daga pequeña en el cuello.
+  misu: {
+    headPos: [0, 1.0, -0.03],
+    eyesPos: [0, 0.07, -0.325],
+    tailPos: [0, 0.16, 0.34],
+    sculpt(S, furIn) {
+      const fur = desat(furIn, 0.2, -0.1), orange = desat(0xff9f43, 0.4, -0.1), dark = 0x3a3330, top = 0x1e1c1f, inner = desat(0xff8fab, 0.5, -0.12);
+      const hp = headSpace(this.headPos);
+      torsoBase(S, { color: top, neck: fur, r: [0.4, 0.42, 0.35] });
+      S.ellipsoid(hp(0, 0, 0), [0.44, 0.4, 0.42], { color: fur, bone: 1, k: 0.1 });
+      for (const sx of [-1, 1]) {
+        S.ellipsoid(hp(sx * 0.3, -0.12, -0.18), [0.16, 0.12, 0.14], { color: fur, bone: 1, k: 0.06 });
+        S.ellipsoid(hp(sx * 0.06, -0.14, -0.38), [0.08, 0.07, 0.07], { color: shade(fur, 0.04), bone: 1, k: 0.04 });
+        const a = hp(sx * 0.22, 0.28, 0), b = hp(sx * 0.3, 0.64, 0.03);
+        S.limb(a, b, 0.13, 0.02, { color: fur, bone: 1, k: 0.05 });
+        S.paint((x, y, z) => Math.max(strip([a, b], 0.08)(x, y, z), z - (a[2] - 0.03)), { color: inner, soft: 0.015 });
+        S.carve('sphere', [hp(sx * 0.15, 0.07, -0.325), 0.09505], { bone: 1, k: 0.02 });
+      }
+      S.carve('sphere', [hp(-0.32, 0.68, 0.03), 0.08], { bone: 1, k: 0.01 }); // punta cortada
+      S.ellipsoid(hp(0, -0.06, -0.43), [0.04, 0.03, 0.03], { color: inner, mat: 3, bone: 1, k: 0.01 });
+      // manchas calicó
+      S.paint(ball(hp(0.25, 0.25, -0.1), 0.2), { color: orange, soft: 0.03 });
+      S.paint(ball(hp(-0.2, 0.2, 0.3), 0.22), { color: dark, soft: 0.03 });
+      // collar de cuero con tachas
+      S.torus([0, 0.64, -0.01], 0.15, 0.04, { color: 0x2a1e18, mat: 2, k: 0.02, q: rot(0.12) });
+      for (let i = 0; i < 7; i++) {
+        const a = -1.3 + (i / 6) * 2.6;
+        S.sphere([Math.sin(a) * 0.19, 0.645 - Math.cos(a) * 0.02, -Math.cos(a) * 0.19 - 0.01], 0.024, { color: 0xc8ccd2, mat: 3, k: 0.004 });
+      }
+      sculptArms(S, { color: fur, sh: 0.34, el: 0.41, r: [0.13, 0.1, 0.085, 0.075], hand(S2, hd) {
+        S2.ellipsoid(hd, [0.095, 0.08, 0.1], { color: fur, k: 0.03 });
+        for (let f = 0; f < 4; f++) {
+          const a = (f - 1.5) * 0.33;
+          S2.sphere([hd[0] + Math.sin(a) * 0.075, hd[1] + 0.06, hd[2] - Math.cos(a) * 0.06], 0.034, { color: fur, k: 0.015 });
+        }
+      } });
+      for (const sx of [-1, 1]) S.paint(ball([sx * 0.33, 0.5, 0], 0.16), { color: top, mat: 2, soft: 0.01 });
+      S.paint(ball([-0.38, 0.4, -0.15], 0.1), { color: orange, soft: 0.03 });
+      sculptTail(S, this.tailPos, [[0, 0, 0], [0.05, 0.3, 0.25], [0.1, 0.7, 0.35], [0.05, 0.95, 0.2], [-0.1, 0.95, 0.05]],
+        (t) => 0.075 - t * 0.02, (i, n) => (i >= n - 2 ? orange : fur), { n: 8 });
+    },
+    eyes(b) {
+      adultEyes(b, { spread: 0.15, r: 0.088, out: 0.2, flat: 0.55, lid: desat(0xf8f9fa, 0.2, -0.1), iris: 0x6a9a3a, drop: [0.45, 0.72], slit: true, tilt: 0.3 });
+    },
+    tattoos: {
+      torso: [{ design: 'daga', p: [-0.13, 0.75, -0.12], n: [-1, 0.1, -0.6], size: [0.13, 0.13], depth: 0.12, rot: 0 }],
+      head: [
+        { design: 'cortada', p: [0.15, 1.08, -0.4], n: [0.35, 0, -1], size: [0.24, 0.24], depth: 0.14, rot: 0.9 },
+        { design: 'bocaLadeada', p: [0, 0.8, -0.44], n: [0, -0.4, -1], size: [0.12, 0.05], depth: 0.1, rot: 0 },
+      ],
+    },
+  },
+
+  // ------------------------------------------------------------- Gaspar, guía de alta montaña
+  // Cabra montés veterana: cuernos anillados (el izquierdo despuntado por una caída), pupila horizontal,
+  // perilla canosa, poncho de lana con arnés de escalada y la cumbre que coronó tatuada en el antebrazo.
+  gaspar: {
+    accent: 0xf4a261,
+    hub: 0xf4a261,
+    headPos: [0, 1.02, -0.03],
+    eyesPos: [0, 0.06, -0.3],
+    tailPos: [0, 0.12, 0.36],
+    sculpt(S, furIn) {
+      const fur = desat(furIn, 0.25, -0.06), pale = shade(fur, 0.12), dark = shade(fur, -0.16), muzzle = desat(0xd8cbb4, 0.2, -0.04);
+      const horn = 0x6e6250, hornRing = 0x564b3d, poncho = 0x7a3b2e, strap = 0x2b2622, steel = 0xb9c0c8, glove = 0x3a3430;
+      const H = this.headPos, hp = headSpace(H);
+      // tronco con poncho de lana (cuadros) y cuello con melena
+      torsoBase(S, { color: poncho, mat: 1, r: [0.44, 0.43, 0.38], neck: fur, neckR: 0.15 });
+      S.ellipsoid([0, 0.66, 0.03], [0.3, 0.1, 0.26], { color: dark, k: 0.08 });
+      // arnés: dos tirantes cruzados y un mosquetón en el pecho
+      for (const sx of [-1, 1]) {
+        S.paint((x, y, z) => Math.max(strip([[sx * 0.2, 0.62, -0.1], [-sx * 0.1, 0.15, -0.38]], 0.035)(x, y, z), torsoShell([0.44, 0.43, 0.38], 1.07)(x, y, z)), { color: strap, mat: 2, soft: 0.006 });
+      }
+      S.torus([0.02, 0.33, -0.4], 0.05, 0.014, { color: steel, mat: 3, k: 0.004, q: rot(Math.PI / 2, 0, 0.3) });
+      // cabeza (hueso 1): cráneo, hocico largo hacia abajo, nariz oscura y fosas
+      S.ellipsoid(hp(0, 0.02, 0), [0.36, 0.38, 0.4], { color: fur, bone: 1, k: 0.1 });
+      S.limb(hp(0, -0.02, -0.22), hp(0, -0.2, -0.56), 0.2, 0.13, { color: fur, bone: 1, k: 0.08 });
+      S.paint((x, y, z) => Math.max(ball(hp(0, -0.22, -0.58), 0.13)(x, y, z), H[2] - 0.63 - z), { color: muzzle, soft: 0.02 }); // sin tapar la nariz
+      S.ellipsoid(hp(0, -0.17, -0.67), [0.09, 0.05, 0.05], { color: 0x2a2624, mat: 3, bone: 1, k: 0.03 });
+      for (const sx of [-1, 1]) S.carve('sphere', [hp(sx * 0.04, -0.17, -0.71), 0.022], { bone: 1, k: 0.008 });
+      // cuencas a los lados (ojos de presa) y arco de las cejas
+      for (const sx of [-1, 1]) {
+        S.carve('sphere', [hp(sx * 0.2, 0.06, -0.3), 0.09], { bone: 1, k: 0.03 });
+        S.limb(hp(sx * 0.1, 0.17, -0.33), hp(sx * 0.29, 0.17, -0.22), 0.04, 0.03, { color: dark, bone: 1, k: 0.03 });
+      }
+      // orejas horizontales
+      for (const sx of [-1, 1]) {
+        S.limb(hp(sx * 0.3, 0.12, 0.02), hp(sx * 0.55, 0.06, -0.04), 0.07, 0.035, { color: fur, bone: 1, k: 0.04 });
+        const a = hp(sx * 0.32, 0.12, 0.0), b = hp(sx * 0.53, 0.06, -0.06);
+        S.paint((x, y, z) => Math.max(strip([a, b], 0.035)(x, y, z), z - (a[2] - 0.03)), { color: dark, soft: 0.01 });
+      }
+      // cuernos anillados hacia atrás; el izquierdo despuntado
+      const up = new THREE.Vector3(0, 1, 0), tan = new THREE.Vector3();
+      for (const sx of [-1, 1]) {
+        const pts = [[0.12, 0.26, -0.12], [0.17, 0.52, -0.06], [0.22, 0.68, 0.14], [0.27, 0.64, 0.42], [0.3, 0.42, 0.56]]
+          .map(([x, y, z]) => new THREE.Vector3(...hp(sx * x, y, z)));
+        const curve = new THREE.CatmullRomCurve3(pts);
+        const n = 10, end = sx < 0 ? 0.72 : 1;
+        for (let i = 0; i < n; i++) {
+          const t0 = (i / n) * end, t1 = ((i + 1) / n) * end;
+          const r0 = 0.085 - t0 * 0.06, r1 = 0.085 - t1 * 0.06;
+          S.limb(curve.getPoint(t0).toArray(), curve.getPoint(t1).toArray(), r0, r1, { color: horn, mat: 2, bone: 1, k: 0.02 });
+          if (i > 0) {
+            curve.getTangent(t0, tan);
+            S.torus(curve.getPoint(t0).toArray(), r0 * 0.92, 0.014, { color: hornRing, mat: 2, bone: 1, k: 0.01, q: new THREE.Quaternion().setFromUnitVectors(up, tan) });
+          }
+        }
+        if (sx < 0) S.carve('sphere', [curve.getPoint(end + 0.05).toArray(), 0.05], { bone: 1, k: 0.01 });
+      }
+      // perilla canosa
+      for (let i = 0; i < 5; i++) {
+        const x = (i - 2) * 0.03;
+        S.limb(hp(x, -0.3, -0.48), hp(x * 0.6, -0.56 + Math.abs(i - 2) * 0.04, -0.46), 0.05, 0.015, { color: pale, bone: 1, k: 0.04 });
+      }
+      // brazos con mangas del poncho arremangadas y guantes sin dedos
+      sculptArms(S, { color: poncho, r: [0.14, 0.12, 0.1, 0.085], hand(S2, hd, sx, wr) {
+        S2.sphere(wr, 0.09, { color: glove, mat: 2, k: 0.02 });
+        S2.ellipsoid(hd, [0.11, 0.09, 0.105], { color: glove, mat: 2, k: 0.035 });
+        for (let f = 0; f < 3; f++) {
+          const a = (f - 1) * 0.42;
+          S2.sphere([hd[0] + Math.sin(a) * 0.08, hd[1] + 0.07, hd[2] - Math.cos(a) * 0.06], 0.045, { color: dark, mat: 3, k: 0.02 });
+        }
+      } });
+      bareForearms(S, fur, 0.105);
+      // colita corta hacia arriba
+      sculptTail(S, this.tailPos, [[0, 0, 0], [0, 0.08, 0.06], [0, 0.18, 0.08]], (t) => 0.06 - t * 0.03, () => dark, { n: 3, k: 0.03 });
+    },
+    eyes(b) {
+      adultEyes(b, { spread: 0.2, r: 0.075, out: 0.5, flat: 0.6, lid: desat(0xb9a58a, 0.25, -0.1), iris: 0xc9922a, drop: [0.5, 0.42], bar: true, tilt: 0.18 });
+    },
+    tattoos: {
+      torso: [{ design: 'cumbre', ...RIGHT_FOREARM, size: [0.17, 0.17], depth: 0.12 }],
+      head: [
+        { design: 'cortada', p: [0.06, 0.98, -0.55], n: [0.2, 0.5, -1], size: [0.16, 0.16], depth: 0.12, rot: 0.7 },
+        { design: 'bocaSeria', p: [0, 0.77, -0.6], n: [0, -0.5, -1], size: [0.14, 0.06], depth: 0.1, rot: 0 },
+      ],
+    },
+    kart(b) {
+      // rollo de cuerda atrás, piolet cruzado y cencerro colgando adelante
+      for (let i = 0; i < 4; i++) {
+        b.add(new THREE.TorusGeometry(0.3, 0.045, 6, 18), i % 2 ? 0xd9a441 : 0xc0392b, { p: [0, 1.0 + i * 0.03, 1.15 + i * 0.01], r: [Math.PI / 2 - 0.15, 0, 0] });
+      }
+      b.limb([-0.5, 0.85, 1.35], [0.45, 1.45, 1.3], 0.03, 0x6b4423, { cyl: true });
+      b.add(rbox(0.34, 0.07, 0.05, 0.02), 0x9aa3ad, { p: [0.45, 1.47, 1.3], r: [0, 0, 0.55], mat: 'metal' });
+      b.add(cone(0.06, 0.12, 6), 0x9aa3ad, { p: [-0.52, 0.8, 1.35], r: [0, 0, 2.6], mat: 'metal' });
+      b.add(new THREE.CylinderGeometry(0.07, 0.11, 0.16, 10, 1, true), 0xc9a23a, { p: [0, 0.42, -1.48], mat: 'metal' });
+      b.add(sph(0.03, 6, 5), 0x3a3f4f, { p: [0, 0.32, -1.48] });
     },
   },
 };
