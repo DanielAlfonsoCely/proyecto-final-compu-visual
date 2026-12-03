@@ -1,4 +1,4 @@
-// Pantalla de título: logo animado, Jugar / Multijugador / Tienda / Ajustes.
+// Pantalla de título: logo animado, Jugar / Multijugador / Ajustes.
 import { h, button, isTouchDevice } from './dom.js';
 import { ICONS } from './icons.js';
 import { coinsBadge } from './common.js';
@@ -22,7 +22,6 @@ export function titleScreen(ctx) {
         button('Jugar', () => router.go('characters'), { icon: ICONS.play, cls: 'cr-btn--big' }),
         button('Multijugador', () => router.go('online'), { variant: 'purple', icon: ICONS.users, cls: 'cr-btn--big', title: 'Multijugador' })),
       h('div', { class: 'cr-menu__row' },
-        button('Tienda', () => router.go('shop', { from: 'title' }), { variant: 'secondary', icon: ICONS.wrench }),
         button('Ajustes', () => router.go('settings'), { variant: 'ghost', icon: ICONS.gear }))),
     isTouchDevice() ? null : h('div', { class: 'cr-hint' }, 'Flechas girar  ·  Espacio derrapar / catapulta  ·  E objeto  ·  Q poder  ·  Esc pausa'));
   const big = el.querySelectorAll('.cr-btn--big');

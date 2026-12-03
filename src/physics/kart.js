@@ -3,6 +3,7 @@
 // Convención: el modelo mira hacia −Z; steer +1 = derecha (el rumbo/yaw disminuye).
 import * as THREE from 'three';
 import * as C from './constants.js';
+import { feel } from './feel.js';
 
 const TAU = Math.PI * 2;
 const WORLD_UP = new THREE.Vector3(0, 1, 0);
@@ -86,6 +87,8 @@ export function createKart({ id, characterId, stats, position, quaternion }) {
   // Estado interno
   let heading = new THREE.Euler().setFromQuaternion(quaternion, 'YXZ').y;
   let steerS = 0;               // giro suavizado
+  let yawRate = 0;              // v2: velocidad angular del rumbo (rad/s), con inercia
+  let respawnSeen = 0;
   let clock = 0;                // reloj propio (s) para timestamps de eventos
   let boostStrength = 1;
   let spinDuration = 1;
@@ -127,6 +130,7 @@ export function createKart({ id, characterId, stats, position, quaternion }) {
 
     // --- Extras (fuera del contrato mínimo) ---
     heading: 0,                              // rumbo de avance (yaw), sin derrape/spin/truco
+    yawRate: 0,                              // v2: velocidad angular del rumbo (rad/s, + = izquierda)
     forward: new THREE.Vector3(0, 0, -1),    // dirección de avance horizontal
     groundNormal,
     groundHeight: position.y,
@@ -195,6 +199,7 @@ export function createKart({ id, characterId, stats, position, quaternion }) {
       kartHitCooldown -= dt;
 
       if (!sample) sample = track.sample(kart.t = track.closestT(kart.position));
+      if (kart.lastRespawn.n !== respawnSeen) { respawnSeen = kart.lastRespawn.n; yawRate = 0; }
 
       handleDrift(dt, controls);
       handleTrick(dt, controls);
@@ -204,7 +209,14 @@ export function createKart({ id, characterId, stats, position, quaternion }) {
       const h = dt / n;
       const steerTarget = kart.spinTimer > 0 ? 0 : clamp(controls.steer || 0, -1, 1);
       for (let i = 0; i < n; i++) {
-        steerS += (steerTarget - steerS) * Math.min(1, h * C.STEER_RESPONSE);
+        if (feel.v2) {
+          // volante: llega a fondo con rampa lineal y vuelve al centro más rápido
+          const outward = Math.abs(steerTarget) > Math.abs(steerS) && steerTarget * steerS >= 0;
+          const r = (outward ? C.V2_STEER_IN : C.V2_STEER_OUT) * h;
+          steerS += clamp(steerTarget - steerS, -r, r);
+        } else {
+          steerS += (steerTarget - steerS) * Math.min(1, h * C.STEER_RESPONSE);
+        }
         if (kart.grounded) groundStep(h);
         else airStep(h);
         kart.position.addScaledVector(kart.velocity, h);
@@ -340,6 +352,7 @@ export function createKart({ id, characterId, stats, position, quaternion }) {
 
   // ---------------------------------------------------------------- suelo
   function groundStep(h) {
+    if (feel.v2) return groundStepV2(h);
     const n = groundNormal;
     const v = kart.velocity;
     forwardOnPlane(heading, n, _f);
@@ -410,9 +423,109 @@ export function createKart({ id, characterId, stats, position, quaternion }) {
     v.copy(_f).multiplyScalar(vF).addScaledVector(_r, vL).addScaledVector(n, vN);
   }
 
+  // ---------------------------------------------------------------- suelo v2
+  /** Empuje del motor (m/s²) a velocidad v: fuerte al inicio, decae con la velocidad. */
+  function drive(v) {
+    return stats.accel * C.V2_ACCEL_MULT * Math.max(C.V2_ACCEL_FLOOR, 1 - C.ACCEL_FALLOFF * Math.max(0, v) / stats.topSpeed);
+  }
+
+  /** Manejo con inercia: el rumbo tiene velocidad angular, la velocidad no gira "pegada" al morro
+   * sino que el agarre la alinea con aceleración lateral limitada, y la máxima sale del arrastre. */
+  function groundStepV2(h) {
+    const n = groundNormal;
+    const v = kart.velocity;
+    forwardOnPlane(heading, n, _f);
+    _r.crossVectors(_f, n);
+    let vF = v.dot(_f);
+    let vL = v.dot(_r);
+    let vN = v.dot(n);
+
+    // Giro: velocidad angular objetivo, a la que el kart llega con inercia
+    const spinning = kart.spinTimer > 0;
+    const turn = turnRate(vF) * stats.handling;
+    let yawT = 0;
+    let grip = C.V2_GRIP;
+    let latMax = C.V2_LAT_ACCEL_MAX * stats.handling;
+    let scrub = C.V2_SCRUB;
+    if (spinning) {
+      grip = C.DRIFT_GRIP;
+      scrub = 0;
+    } else if (kart.drifting) {
+      const d = kart.driftDir;
+      yawT = -d * turn * Math.max(C.DRIFT_TURN_MIN, C.DRIFT_TURN_BASE + C.DRIFT_TURN_STEER * steerS * d);
+      grip = C.V2_DRIFT_GRIP * stats.handling;
+      latMax = C.V2_DRIFT_LAT_ACCEL * stats.handling;
+      scrub = C.V2_DRIFT_SCRUB;
+    } else {
+      yawT = -steerS * turn;
+    }
+    if (vF < 0) yawT = -yawT;
+    yawRate += (yawT - yawRate) * (1 - Math.exp(-C.V2_YAW_RESPONSE * h));
+    const dYaw = yawRate * h;
+    heading += dYaw;
+
+    // La velocidad se queda en el mundo: expresada en el marco nuevo aparece como deslizamiento
+    if (dYaw !== 0) {
+      const c = Math.cos(dYaw), s = Math.sin(dYaw);
+      const f2 = vF * c - vL * s;
+      vL = vL * c + vF * s;
+      vF = f2;
+    }
+    forwardOnPlane(heading, n, _f);
+    _r.crossVectors(_f, n);
+
+    // Agarre: rota la velocidad hacia el morro sin perder rapidez, con aceleración lateral limitada
+    const sp = Math.hypot(vF, vL);
+    if (sp > 2 && vF > 0) {
+      const beta = Math.atan2(vL, vF);
+      const maxAng = (latMax * h) / sp;
+      const corr = clamp(beta * (1 - Math.exp(-grip * h)), -maxAng, maxAng);
+      const b2 = beta - corr;
+      const sp2 = sp * (1 - scrub * Math.abs(Math.sin(b2)) * h);
+      vF = sp2 * Math.cos(b2);
+      vL = sp2 * Math.sin(b2);
+    } else {
+      vL *= Math.exp(-grip * h);
+    }
+
+    // Velocidad longitudinal: empuje − arrastre ∝ v² + gravedad en la pendiente
+    const slope = -_f.y; // + = bajada
+    let top = stats.topSpeed * kart.slowFactor;
+    if (kart.drifting) top *= C.DRIFT_SPEED_FACTOR;
+    const topEq = top * C.V2_DRAG_TOP;
+    const k = drive(topEq) / Math.pow(topEq, C.V2_DRAG_POW);
+    if (spinning) {
+      const minV = stats.topSpeed * C.SPIN_MIN_SPEED_FRAC;
+      if (vF > minV) vF = Math.max(minV, vF - C.SPIN_DECEL * h);
+    } else {
+      let a = drive(vF) - k * Math.sign(vF) * Math.pow(Math.abs(vF), C.V2_DRAG_POW);
+      if (vF > topEq) {
+        // tras un boost o una bajada se pierde velocidad de a poco (el arrastre ∝ v³ frenaría de golpe)
+        const rate = C.OVERSPEED_RATE * (kart.slowTimer > 0 ? 3 : 1);
+        a = Math.max(a, -Math.max(C.OVERSPEED_MIN_DECEL, (vF - topEq) * rate));
+      }
+      if (kart.boostTimer > 0) {
+        const topB = top * (1 + C.BOOST_TOP_MULT * boostStrength * stats.boostPower);
+        if (vF < topB) a = Math.max(a, C.BOOST_ACCEL);
+        else a = Math.max(a, 0); // con boost no se frena por arrastre
+        vF = vF < topB ? Math.min(topB, vF + a * h) : vF + a * h;
+      } else {
+        vF += a * h;
+      }
+    }
+    vF += C.GRAVITY * clamp(slope, -C.V2_SLOPE_MAX, C.V2_SLOPE_MAX) * C.V2_SLOPE_GRAVITY * h;
+
+    vN += (-C.GRAVITY * n.y - C.GROUND_STICK) * h;
+    v.copy(_f).multiplyScalar(vF).addScaledVector(_r, vL).addScaledVector(n, vN);
+  }
+
   // ---------------------------------------------------------------- aire
   function airStep(h) {
-    const yaw = kart.spinTimer > 0 ? 0 : -steerS * C.AIR_YAW_RATE * stats.handling;
+    let yaw = kart.spinTimer > 0 ? 0 : -steerS * C.AIR_YAW_RATE * stats.handling;
+    if (feel.v2) {
+      yawRate += (yaw - yawRate) * (1 - Math.exp(-C.V2_AIR_YAW_RESPONSE * h));
+      yaw = yawRate;
+    }
     const dYaw = yaw * h;
     heading += dYaw;
     const d = dYaw * C.AIR_VEL_FOLLOW;
@@ -666,6 +779,7 @@ export function createKart({ id, characterId, stats, position, quaternion }) {
       kart.speed = Math.hypot(v.x, v.z);
     }
     kart.heading = heading = wrapAngle(heading);
+    kart.yawRate = yawRate;
     kart.forward.set(-Math.sin(heading), 0, -Math.cos(heading));
 
     // Caída: fuera de un borde abierto, en el hueco de un salto o muy por debajo de la pista → rescate
@@ -881,7 +995,7 @@ export function createKart({ id, characterId, stats, position, quaternion }) {
 
     // desfase de derrape (morro hacia dentro de la curva)
     const driftTarget = kart.drifting
-      ? -kart.driftDir * C.DRIFT_VISUAL_ANGLE * (0.75 + 0.25 * steerS * kart.driftDir)
+      ? -kart.driftDir * (feel.v2 ? C.V2_DRIFT_VISUAL_ANGLE : C.DRIFT_VISUAL_ANGLE) * (0.75 + 0.25 * steerS * kart.driftDir)
       : 0;
     driftYawVis = instant ? driftTarget : driftYawVis + (driftTarget - driftYawVis) * (1 - Math.exp(-8 * dt));
 

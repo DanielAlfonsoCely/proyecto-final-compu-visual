@@ -1,5 +1,6 @@
 // Telemetría de físicas en las pistas reales: autopiloto, timeScale alto y sin render.
 // Uso: node tests/physics-telemetry.mjs [--tracks=pico,...] [--char=tuko] [--scale=4] [--timeout=200] [--json]
+//   [--fisica=v1] manejo original · [--why] en cada respawn muestra el estado al despegar (t, lat, hw, v, derrape, yawRate, vy, spin)
 import { createServer } from 'vite';
 import { chromium } from 'playwright';
 
@@ -40,10 +41,12 @@ function installProbe() {
           s.wrapped = true;
           const prev = k.onEvent;
           k.onEvent = (type, ev) => {
+            // estado al despegar: si luego hay respawn, explica la caída
+            if (type === 'takeoff') { const sm = race.track.sample(k.t); s.tk = { t: +k.t.toFixed(3), lat: +k.lateral.toFixed(1), hw: +sm.halfWidth.toFixed(1), v: +k.speed.toFixed(1), dr: k.drifting ? 1 : 0, yr: +(k.yawRate ?? 0).toFixed(2), vy: +k.velocity.y.toFixed(1), sp: k.spinTimer > 0 ? 1 : 0 }; }
             if (type === 'land') { s.lastLand = s.time; s.land++; if (ev.hard) s.hard++; }
             else if (type === 'wallHit') { s.wall++; s.lastWall = s.time; }
             else if (type === 'spinOut' || type === 'slowDown') s.lastHit = s.time;
-            else if (type === 'respawn' && !k.finished && k.t < 0.99) { s.resp++; (s.respAt ??= []).push(+k.t.toFixed(3) + '@' + Math.round(k.speed)); }
+            else if (type === 'respawn' && !k.finished && k.t < 0.99) { s.resp++; (s.respAt ??= []).push(window.__why ? JSON.stringify(s.tk) : +k.t.toFixed(3) + '@' + Math.round(k.speed)); }
             else if (type === 'driftBoost') s.driftBoost++;
             prev?.(type, ev);
           };
@@ -107,9 +110,9 @@ for (const track of (args.tracks ?? 'pico,selva,canon').split(',')) {
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', (e) => errors.push(String(e)));
-  await page.addInitScript((s) => { window.__scale = s; }, scale);
+  await page.addInitScript(([s, w]) => { window.__scale = s; window.__why = w; }, [scale, !!args.why]);
   await page.addInitScript(installProbe);
-  await page.goto(`http://localhost:${port}/?track=${track}&char=${char}&autopilot=1`);
+  await page.goto(`http://localhost:${port}/?track=${track}&char=${char}&autopilot=1${args.fisica ? '&fisica=' + args.fisica : ''}`);
   const start = Date.now();
   let done = false;
   while (Date.now() - start < timeout && !done) {

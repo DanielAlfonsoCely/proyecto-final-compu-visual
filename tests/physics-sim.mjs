@@ -2,13 +2,15 @@
 // Uso: node tests/physics-sim.mjs [escenario] [--dt=0.0167] [--log]
 // Escenarios: accel, run, trick, trickfail, gap, drift, driftSameSide, wall, cave, collide, crest, all (por defecto)
 import * as THREE from 'three';
-import { createKart, statsWithUpgrades } from '../src/physics/index.js';
+import { createKart, statsWithUpgrades, setPhysicsFeel, feel } from '../src/physics/index.js';
 import { createTestTrack } from '../src/physics/testTrack.js';
 
 const args = process.argv.slice(2);
 const which = args.find((a) => !a.startsWith('--')) ?? 'all';
 const DT = Number(args.find((a) => a.startsWith('--dt='))?.split('=')[1] ?? 1 / 60);
 const LOG = args.includes('--log');
+// --fisica=v1 prueba el manejo original; por defecto v2
+setPhysicsFeel(args.find((a) => a.startsWith('--fisica='))?.split('=')[1] ?? 'v2');
 
 const full = createTestTrack();
 const flat = createTestTrack({ layout: 'flat' });
@@ -71,7 +73,14 @@ const scen = {
       if (t32 == null && kk.speed >= kk.stats.topSpeed * 0.997) t32 = t;
       return { ...idle(), steer: autoSteer(kk, flat) };
     });
-    check('accel: 0→vmáx base (29 m/s) en plano ~3.5 s', t32 != null && Math.abs(t32 - 3.5) < 0.35, `t30=${t30?.toFixed(2)} t32=${t32?.toFixed(2)} vfinal=${k.speed.toFixed(2)}`);
+    if (feel.v2) {
+      // v2: la máxima es asintótica (arrastre): mismo arranque, y la velocidad final queda cerca de la máxima
+      const top = k.stats.topSpeed;
+      check('accel v2: 94 % de vmáx en ~3.2 s y velocidad final ≈ vmáx', t30 != null && Math.abs(t30 - 3.2) < 0.4 && k.speed > top * 0.985 && k.speed < top * 1.04,
+        `t94=${t30?.toFixed(2)} t99.7=${t32?.toFixed(2)} vfinal=${k.speed.toFixed(2)}`);
+    } else {
+      check('accel: 0→vmáx base (29 m/s) en plano ~3.5 s', t32 != null && Math.abs(t32 - 3.5) < 0.35, `t30=${t30?.toFixed(2)} t32=${t32?.toFixed(2)} vfinal=${k.speed.toFixed(2)}`);
+    }
   },
   run() {
     simTime = 0;
@@ -205,7 +214,8 @@ const scen = {
     k2.onEvent = (type) => { if (type === 'wallHit') lost++; };
     const before = k2.speed;
     run(k2, full, 1.2, () => ({ ...idle(), steer: 1 }));
-    check('wall: con ram no pierde velocidad', lost > 0 && k2.speed >= before - 0.5, `antes=${before.toFixed(1)} después=${k2.speed.toFixed(1)}`);
+    // v2: girar a fondo contra la pared cuesta algo por el roce de las llantas (no por la pared)
+    check('wall: con ram no pierde velocidad', lost > 0 && k2.speed >= before - (feel.v2 ? 1 : 0.5), `antes=${before.toFixed(1)} después=${k2.speed.toFixed(1)}`);
   },
   cave() {
     simTime = 0;
