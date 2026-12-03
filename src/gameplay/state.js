@@ -34,6 +34,9 @@ export function makeRacer(kart, index, isPlayer) {
       powerWait: 1, powerAge: 0, wasReady: false,
       takeoffN: -1, willTrick: false, trickDone: false,
       stuck: 0, driftHold: false,
+      // Atajos ocultos: probabilidad de tomarlos (0..1; la dificultad de la IA puede ajustarla) y decisión por vuelta
+      shortcutSkill: isPlayer ? 0.9 : 0.2 + Math.random() * 0.5,
+      scLap: [], scTake: [],
     },
   };
 }

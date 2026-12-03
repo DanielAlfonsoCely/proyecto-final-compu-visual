@@ -6,6 +6,10 @@ export default {
   seed: 9907,
   loop: true,
   laps: 3,
+  // Atajo oculto: tras la cortina de ceniza, un puente de basalto sobre la lava con un turbo.
+  shortcuts: [
+    { name: 'Puente de basalto', from: 1000, to: 1500, side: 'R', angle: 25, k: 0.45, halfWidth: 4.2, pads: [150] },
+  ],
   segments: [
     { type: 'open', length: 90, slope: 2, halfWidth: 9.5, start: true },
     { type: 'open', length: 140, turn: 30, slope: 3.5 },

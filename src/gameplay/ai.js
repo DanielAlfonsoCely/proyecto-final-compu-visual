@@ -5,7 +5,8 @@ import { dT } from './standings.js';
 
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const mk = () => ({ position: new THREE.Vector3(), tangent: new THREE.Vector3(), right: new THREE.Vector3(), up: new THREE.Vector3() });
-const sNear = mk(), sFar = mk(), sTgt = mk(), sEnd = mk();
+const sNear = mk(), sFar = mk(), sTgt = mk(), sEnd = mk(), sSc = mk();
+const scQ = {};
 
 export function createAI(ctx) {
   const { track, racers, items, powers } = ctx;
@@ -52,6 +53,32 @@ export function createAI(ctx) {
     const tf = dx * fx + dz * fz;
     const tr = -dx * fz + dz * fx;
     return clamp(Math.atan2(tr, tf) * gain, -1, 1);
+  }
+
+  /**
+   * Atajos ocultos: decide una vez por vuelta si toma cada atajo (según ai.shortcutSkill) y, si va a tomarlo
+   * o ya va dentro, devuelve la distancia (m) dentro del atajo hacia la que apuntar; si no, null.
+   */
+  const shortcuts = track.shortcuts ?? [];
+  function shortcutAim(r, look) {
+    const k = r.kart, ai = r.ai;
+    if (k.shortcut >= 0) return { id: k.shortcut, d: k.shortcutD + look };
+    for (let n = 0; n < shortcuts.length; n++) {
+      const p = shortcuts[n];
+      const dist = dT(k.t, p.t0) * L; // + = la entrada está adelante
+      if (dist > 80 || dist < -45) continue;
+      if (ai.scLap[n] !== k.lap && dist > 0) {
+        ai.scLap[n] = k.lap;
+        ai.scTake[n] = Math.random() < (ai.shortcutSkill ?? 0);
+      }
+      if (!ai.scTake[n]) continue;
+      // ya pasó el punto de entrada pero sigue sobre la pista: posición real dentro del atajo
+      const q = dist <= 0 ? track.shortcutAt(k.position, n, -1, scQ) : null;
+      const d0 = q && q.id === n ? q.d : -dist;
+      if (d0 > p.curtainK * p.ds + 10) continue; // se pasó de la entrada sin entrar
+      return { id: n, d: Math.max(0, d0) + look };
+    }
+    return null;
   }
 
   /** Rellena `out` (Controls) para el corredor. */
@@ -122,18 +149,32 @@ export function createAI(ctx) {
     if (hw - mL < -(hw - mR)) off = 0;
     _tmp.copy(sTgt.position).addScaledVector(sTgt.right, off);
 
+    // atajo oculto: apunta al centro del atajo (con un poco de carril propio en tierra)
+    const aim = shortcuts.length ? shortcutAim(r, look) : null;
+    let scEdgeL = false, scEdgeR = false;
+    if (aim) {
+      track.shortcutSample(aim.id, aim.d, sSc);
+      _tmp.copy(sSc.position).addScaledVector(sSc.right, sSc.open ? 0 : ai.lane * 0.8);
+      if (k.shortcut >= 0) {
+        const q = track.shortcutAt(k.position, k.shortcut, k.shortcutD, scQ);
+        if (q && q.open) { scEdgeL = q.lateral < -(q.halfWidth - 1.6); scEdgeR = q.lateral > q.halfWidth - 1.6; }
+      }
+    }
+
     let steer = steerTo(k, _tmp, 2.2);
     if (!k.grounded) steer *= 0.35;
     // cerca de un borde sin pared: volver al centro y no derrapar (el derrape desliza hacia afuera)
-    const edgeL = sNear.openLeft && k.lateral < -(sNear.halfWidth - 2.8);
-    const edgeR = sNear.openRight && k.lateral > sNear.halfWidth - 2.8;
+    const onMain = k.shortcut < 0;
+    const edgeL = (onMain && sNear.openLeft && k.lateral < -(sNear.halfWidth - 2.8)) || scEdgeL;
+    const edgeR = (onMain && sNear.openRight && k.lateral > sNear.halfWidth - 2.8) || scEdgeR;
     if (edgeL && k.grounded) steer = Math.max(steer, 0.55);
     if (edgeR && k.grounded) steer = Math.min(steer, -0.55);
     out.steer = steer;
 
     // derrape
     const ac = Math.abs(curv);
-    if (k.drifting) ai.driftHold = ac > 0.08 || Math.abs(steer) > 0.35;
+    if (aim) ai.driftHold = k.drifting ? Math.abs(steer) > 0.4 : Math.abs(steer) > 0.6 && v > 14 && k.grounded; // el atajo tiene sus propias curvas
+    else if (k.drifting) ai.driftHold = ac > 0.08 || Math.abs(steer) > 0.35;
     else ai.driftHold = ac > 0.18 && v > 14 && k.grounded && Math.abs(steer) > 0.32;
     if (edgeL || edgeR) ai.driftHold = false;
     out.drift = ai.driftHold;

@@ -158,6 +158,8 @@ export function buildTerrain(f, ctx) {
   const tmpC = new THREE.Color();
   for (const frames of chunkRun(Array.from({ length: f.N }, (_, i) => i), 70)) {
     const geo = sweepGeometry(f, frames, COLS, sec, { vScale: 9, vFromY: 1 });
+    // cañadas de los atajos ocultos
+    if (ctx.carve?.(geo.attributes.position.array)) { geo.computeVertexNormals(); geo.computeBoundingSphere(); }
     // Color por pendiente + variación con ruido
     const nrm = geo.attributes.normal.array, pos = geo.attributes.position.array;
     const col = new Float32Array(pos.length);
@@ -491,8 +493,16 @@ function buildLavaStreams(f, ctx, prof, animated) {
     const side = rng.sign();
     const P = side < 0 ? prof.L : prof.R;
     const a = run.frames[10], b = run.frames[run.frames.length - 10];
-    const frames = [];
-    for (let i = a; i <= b; i++) frames.push(i);
+    // sin canal donde la ladera se talló para un atajo (quedaría flotando)
+    const pieces = [[]];
+    for (let i = a; i <= b; i++) {
+      const lat = side * (P.lat[i * K + 2] + P.lat[i * K + 3]) / 2;
+      const x = f.px[i] + f.rx[i] * lat, z = f.pz[i] + f.rz[i] * lat, y = f.py[i] + (P.h[i * K + 2] + P.h[i * K + 3]) / 2;
+      if (ctx.shortcutBlocks?.(x, z, y + 1.5)) { if (pieces[pieces.length - 1].length) pieces.push([]); continue; }
+      pieces[pieces.length - 1].push(i);
+    }
+    for (const frames of pieces) {
+    if (frames.length < 30) continue;
     // canal entre los puntos 2 y 3 del perfil (sobre la ladera)
     const geo = sweepGeometry(f, frames, 4, (i, c, o) => {
       const t = 0.35 + 0.1 * Math.sin(f.s[i] / 25);
@@ -507,6 +517,7 @@ function buildLavaStreams(f, ctx, prof, animated) {
       void hm;
     }, { vScale: 14 });
     group.add(new THREE.Mesh(res.geo(geo), mat));
+    }
   }
   animated.push((dt, time) => { tex.offset.y = (time * 0.12) % 1; });
 }

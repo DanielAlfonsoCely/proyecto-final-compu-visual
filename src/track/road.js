@@ -50,11 +50,13 @@ export function buildRoad(f, ctx) {
 
   // Bordillos en tramos con suelo que no son puentes, rampas ni cuevas
   const curbMat = res.mat(new THREE.MeshStandardMaterial({ map: res.tex(curbTexture(pal.curb)), roughness: 0.6, vertexColors: true }));
-  const curbRuns = runsBy(f, (i) => (f.ground[i] && !isDeck(i) && f.type[i] !== T_CAVE && f.part[i] !== PART.ramp ? 'c' : null));
   const CURB = [[0, 0.02], [0.12, 0.24], [0.95, 0.24], [1.15, 0.02]];
-  for (const run of curbRuns) {
-    for (const frames of chunkRun(run.frames, 80)) {
-      for (const side of [-1, 1]) {
+  for (const side of [-1, 1]) {
+    // sin bordillo donde se abre la entrada o la salida de un atajo
+    const gapBit = side < 0 ? 1 : 2;
+    const curbRuns = runsBy(f, (i) => (f.ground[i] && !isDeck(i) && f.type[i] !== T_CAVE && f.part[i] !== PART.ramp && !(f.scGap?.[i] & gapBit) ? 'c' : null));
+    for (const run of curbRuns) {
+      for (const frames of chunkRun(run.frames, 80)) {
         const geo = sweepGeometry(f, frames, 4, (i, c, o) => {
           const p = side < 0 ? CURB[3 - c] : CURB[c];
           o[0] = side * (f.hw[i] + p[0]);

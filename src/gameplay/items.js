@@ -70,7 +70,7 @@ export function createItems(ctx) {
     track.sample(boxT[i], _s);
     boxLat[i] = _s.position.distanceTo(b.position) > 0 ? b.position.clone().sub(_s.position).dot(_s.right) : 0;
   });
-  const pads = track.boostPads;
+  const pads = track.boostPads.filter((p) => p.shortcut == null); // los pads de los atajos no cuentan para la IA
   const padT = new Float32Array(pads.length);
   const padLat = new Float32Array(pads.length);
   pads.forEach((p, i) => {

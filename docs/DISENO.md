@@ -86,6 +86,14 @@ Cada tramo tiene un tipo:
 
 Cada pista tiene filas de **monedas**, 3–4 filas de **cajas de objeto** y varios **boost pads**.
 
+**Atajos ocultos** (`shortcuts` en cada pista, `src/track/shortcuts.js`): un camino alterno sale por el lado interior de una curva y vuelve a la pista más adelante. La entrada se esconde tras una **cortina** que cuelga de un arco de rocas (ramas escarchadas, lianas o ceniza, según el tema) y se aparta cuando un kart la cruza. Adentro el camino es angosto (4.2 m de semiancho) y corre por una cañada tallada en la ladera; donde pasa sobre el abismo es un **puente sin baranda** con balizas rojas: si te sales, rescate en burbuja desde la entrada. Mientras vas en el atajo el progreso avanza como si recorrieras el tramo que te saltas, así que las posiciones y las vueltas siguen bien. Los bots deciden en cada vuelta si lo toman con probabilidad `ai.shortcutSkill` (la dificultad la ajusta).
+
+| Pista | Atajo | Ahorro |
+|---|---|---|
+| Pico Escarcha | Grieta escondida: corta por dentro la curva de la cueva | ~90 m |
+| Selva Eco | Sendero de lianas, con un puente colgante | ~70 m |
+| Cañón Brasa | Puente de basalto sobre la lava, con un turbo | ~50 m + turbo |
+
 | id | Nombre | Tema | Carácter |
 |---|---|---|---|
 | `pico` | Pico Escarcha | Montaña nevada: pinos, rocas, cristales de hielo, nieve cayendo | 2.65 km: dos saltos, puente de hielo sin baranda, cueva y subida por un valle con turbos |

@@ -7,6 +7,10 @@ export default {
   seed: 7341,
   loop: true,
   laps: 3,
+  // Atajo oculto: tras la cortina de ramas escarchadas, una grieta corta la curva de la cueva por dentro.
+  shortcuts: [
+    { name: 'Grieta escondida', from: 800, to: 1320, side: 'R', angle: 25, k: 0.45, halfWidth: 4.2 },
+  ],
   segments: [
     { type: 'open', length: 90, slope: 2, halfWidth: 9.5, start: true },
     { type: 'open', length: 150, turn: 35, slope: 2.5 },

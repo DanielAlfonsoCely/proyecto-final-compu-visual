@@ -19,7 +19,7 @@ mkdirSync('tests/screenshots', { recursive: true });
 const server = await createServer({ server: { port: 5198, strictPort: false, hmr: false, watch: null }, logLevel: 'error' });
 await server.listen();
 const port = server.config.server.port;
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM || undefined, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const allErrors = [];
 const summaries = [];
 let last = null;
@@ -56,7 +56,33 @@ async function runOnce(n) {
         for (let i = 0; i < ks.length; i++) for (let j = i + 1; j < ks.length; j++) cur.set(ks[i].id + '|' + ks[j].id, key(ks[i], ks[j]));
         if (prev) for (const [k, v] of cur) if (prev.has(k) && prev.get(k) !== v) window.__overtakes++;
         prev = cur;
-      }, 100);
+        // atajos ocultos: entradas, salidas completas y caídas dentro del atajo, por kart
+        const sc = (window.__sc ??= { st: {}, in: 0, ok: 0, fell: 0, aborted: 0, by: {}, times: [] });
+        for (const k of r.karts) {
+          const s = (sc.st[k.id] ??= { id: -1, d: 0, t0: 0 });
+          if (k.shortcut >= 0 && s.id < 0) { sc.in++; sc.by[k.id] = (sc.by[k.id] ?? 0) + 1; s.t0 = g.time; }
+          if (k.shortcut < 0 && s.id >= 0) {
+            const len = r.track.shortcuts[s.id].length;
+            if (k.rescue?.active) sc.fell++;
+            else if (s.d > len - 40) { sc.ok++; sc.times.push(+(g.time - s.t0).toFixed(2)); }
+            else sc.aborted++;
+          }
+          s.id = k.shortcut ?? -1; s.d = k.shortcutD ?? 0;
+          // tiempo entre la entrada y la salida del atajo, por la pista o por el atajo
+          const p0 = r.track.shortcuts?.[0];
+          if (p0) {
+            const L = r.track.length, a = p0.from / L, b = a + p0.mainSpan / L;
+            const fr = (k.progress ?? 0) % 1, prevFr = s.fr ?? fr;
+            if (prevFr < a && fr >= a && fr - prevFr < 0.2) { s.cross = g.time; s.took = false; }
+            if (k.shortcut >= 0) s.took = true;
+            if (s.cross != null && prevFr < b && fr >= b && fr - prevFr < 0.2) {
+              (s.took ? (sc.viaAtajo ??= []) : (sc.viaPista ??= [])).push(+(g.time - s.cross).toFixed(2));
+              s.cross = null;
+            }
+            s.fr = fr;
+          }
+        }
+      }, 50);
     };
     hook();
   }, { scale, tune: args.tune });
@@ -98,7 +124,8 @@ async function runOnce(n) {
     const hits = {};
     for (const e of window.__log) if (e.name === 'race:hit') hits[e.p.kartId + '<' + e.p.by] = (hits[e.p.kartId + '<' + e.p.by] ?? 0) + 1;
     const st = window.__game.mode?.race?.getPlayerState?.();
-    return { hits, counts, aiItem, aiPower, end: end?.p, launches, items, powers, gameTime: window.__game.time, fps: window.__fps, overtakes: window.__overtakes, st };
+    const sc = window.__sc ? { entradas: window.__sc.in, completas: window.__sc.ok, caidas: window.__sc.fell, abandonadas: window.__sc.aborted, porKart: window.__sc.by, tiempos: window.__sc.times, tramoViaAtajo: window.__sc.viaAtajo, tramoViaPista: window.__sc.viaPista } : null;
+    return { hits, counts, aiItem, aiPower, end: end?.p, launches, items, powers, gameTime: window.__game.time, fps: window.__fps, overtakes: window.__overtakes, st, sc };
   });
   await page.close();
   allErrors.push(...errors);
@@ -132,6 +159,7 @@ if (runs === 1) {
   console.log('Resultados:', JSON.stringify(res.end));
 }
 console.log('Estado final del jugador:', JSON.stringify(res.st));
+if (res.sc) console.log('Atajos:', JSON.stringify(res.sc));
 if (summaries.length) {
   const avg = (f) => summaries.reduce((a, s) => a + f(s), 0) / summaries.length;
   const wins = {};

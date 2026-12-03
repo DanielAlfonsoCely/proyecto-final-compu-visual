@@ -370,3 +370,50 @@ export function glowTexture() {
   ctx.fillRect(0, 0, 64, 64);
   return toTexture(c, { repeat: false });
 }
+
+/** Tira de la cortina que esconde un atajo (con alfa): ramas escarchadas, lianas con hojas o cintas de ceniza. */
+export function curtainTexture(theme, seed = 5) {
+  const W = 64, H = 256;
+  const c = canvas(W, H);
+  const ctx = c.getContext('2d');
+  const rng = createRng(seed);
+  ctx.clearRect(0, 0, W, H);
+  // hojas/escamas superpuestas que cubren casi todo el ancho; el borde inferior queda deshilachado
+  const leaf = (x, y, rx, ry, rot, col) => {
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  const cols = theme === 'jungle' ? ['#2f6b22', '#3f8a2c', '#4f9f34', '#2a5a1c', '#5fae3e']
+    : theme === 'snow' ? ['#eaf4fb', '#ffffff', '#cfe4f2', '#b7d3e6', '#2f5a3a']
+      : ['#2c2220', '#3a2c28', '#241b19', '#4a3a34', '#1a1312'];
+  for (let y = 0; y < H - 10; y += 5) {
+    const spread = W * (0.48 - (y / H) * 0.18);
+    for (let n = 0; n < 3; n++) {
+      const x = W / 2 + rng.range(-spread, spread);
+      const pick = theme === 'snow' && rng.next() < 0.18 ? cols[4] : cols[rng.int(0, 3)];
+      leaf(x, y + rng.range(0, 5), rng.range(6, 11), rng.range(3, 6), rng.range(-0.6, 0.6), pick);
+    }
+  }
+  if (theme === 'jungle') {
+    ctx.strokeStyle = '#3a4a1c';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    for (let y = 0; y <= H; y += 8) ctx.lineTo(W / 2 + Math.sin(y * 0.08) * 6, y);
+    ctx.stroke();
+  } else if (theme === 'snow') {
+    // carámbanos en la punta
+    ctx.fillStyle = 'rgba(190,225,250,0.95)';
+    for (let i = 0; i < 6; i++) {
+      const x = W * (0.25 + i * 0.1) + rng.range(-3, 3), y = H - 40 + rng.range(-10, 6);
+      ctx.beginPath(); ctx.moveTo(x - 3, y); ctx.lineTo(x + 3, y); ctx.lineTo(x, y + rng.range(14, 34)); ctx.fill();
+    }
+  } else {
+    for (let i = 0; i < 40; i++) {
+      ctx.fillStyle = rng.next() < 0.5 ? '#ff7a1a' : '#ffb347';
+      ctx.fillRect(rng.range(W * 0.2, W * 0.8), rng.range(0, H), 2, 2);
+    }
+  }
+  return toTexture(c, { repeat: false });
+}

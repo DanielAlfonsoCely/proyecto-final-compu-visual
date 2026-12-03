@@ -111,6 +111,7 @@ export function createRace(game, { trackId, characterId, net = null, start = nul
 
   const ctx = { game, track, scene, models, particles, racers, cam };
   const bubbles = createRescueBubbles(scene, track.theme, racers);
+  track.setActors?.(racers.map((r) => r.kart.position)); // las cortinas de los atajos se apartan al pasar
   // vueltas: inicio de la vuelta actual y mejor vuelta de cada corredor
   for (const r of racers) { r.lap = 1; r.lapStart = 0; r.bestLap = null; r.lastLap = null; }
   let rescueCam = null; // cámara propia mientras el jugador cae y vuela en la burbuja

@@ -176,11 +176,17 @@ export function buildPickups(f, ctx, layout) {
     const arrows = new THREE.Mesh(arrowGeo, arrowMat);
     arrows.position.y = 0.02;
     object.add(base, arrows);
-    framePoint(f, p.i, p.lateral, 0.04, object.position);
-    object.rotation.set(0, Math.atan2(-f.tx[p.i], -f.tz[p.i]), 0, 'YXZ');
-    object.rotation.x = Math.asin(Math.max(-1, Math.min(1, f.ty[p.i])));
+    if (p.pose) {
+      // pad fuera de la pista principal (atajos): pose explícita
+      object.position.copy(p.pose.position);
+      object.rotation.set(p.pose.pitch, p.pose.yaw, 0, 'YXZ');
+    } else {
+      framePoint(f, p.i, p.lateral, 0.04, object.position);
+      object.rotation.set(0, Math.atan2(-f.tx[p.i], -f.tz[p.i]), 0, 'YXZ');
+      object.rotation.x = Math.asin(Math.max(-1, Math.min(1, f.ty[p.i])));
+    }
     group.add(object);
-    return { t: Math.min(1, p.i / f.finishIndex), position: object.position.clone(), radius: 2.6, object };
+    return { t: p.pose ? p.pose.t : Math.min(1, p.i / f.finishIndex), position: object.position.clone(), radius: 2.6, object, shortcut: p.pose?.shortcut };
   });
 
   const hidden = new THREE.Matrix4().makeScale(0, 0, 0);

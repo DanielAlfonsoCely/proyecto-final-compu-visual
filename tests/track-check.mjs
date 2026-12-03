@@ -4,6 +4,7 @@
 import { TRACK_DEFS } from '../src/track/defs/index.js';
 import { buildPath, SEGMENT_TYPES } from '../src/track/path.js';
 import { JUMP_PHYS } from '../src/track/ballistics.js';
+import { buildShortcutPaths } from '../src/track/shortcuts.js';
 
 let fail = false;
 for (const def of Object.values(TRACK_DEFS)) {
@@ -61,5 +62,25 @@ for (const def of Object.values(TRACK_DEFS)) {
   let minR = Infinity;
   for (let i = 0; i < f.N; i++) if (f.ground[i]) minR = Math.min(minR, 1 / Math.max(1e-6, Math.abs(f.curv[i])));
   console.log(`  radio de curva mínimo: ${minR.toFixed(0)} m`);
+  // Atajos ocultos: ahorran camino sin regalar la carrera, pendiente suave y lejos de otros tramos de la pista
+  for (const p of buildShortcutPaths(f, def)) {
+    let slope = 0, other = Infinity, clear = Infinity;
+    for (let k = 1; k < p.N; k++) slope = Math.max(slope, Math.abs(Math.atan2(p.py[k] - p.py[k - 1], p.ds)) * 180 / Math.PI);
+    for (let k = 0; k < p.N; k += 3) {
+      for (let i = 0; i < f.finishIndex; i += 2) {
+        const d = Math.hypot(f.px[i] - p.px[k], f.pz[i] - p.pz[k]);
+        let rel = f.s[i] - p.from; if (rel < 0) rel += f.length;
+        if (rel > p.mainSpan + 60 && rel < f.length - 60) other = Math.min(other, d);
+        else if (k > p.N * 0.15 && k < p.N * 0.85) clear = Math.min(clear, d - f.hw[i] - p.hw[k]);
+      }
+    }
+    const save = p.mainSpan - p.length;
+    const bridge = p.bridge.reduce((a, b) => a + b, 0) * p.ds;
+    console.log(`  atajo "${p.name}": ${p.length.toFixed(0)} m en vez de ${p.mainSpan.toFixed(0)} (ahorra ${save.toFixed(0)} m), ` +
+      `pendiente máx ${slope.toFixed(1)}°, puente ${bridge.toFixed(0)} m, holgura con la pista ${clear.toFixed(0)} m, otros tramos a ${other.toFixed(0)} m`);
+    if (save < 35 || save > 120) { console.log('  !! el atajo ahorra muy poco o demasiado'); fail = true; }
+    if (slope > 8) { console.log('  !! atajo muy empinado'); fail = true; }
+    if (clear < 8 || other < 40) { console.log('  !! el atajo pasa muy cerca de la pista'); fail = true; }
+  }
 }
 process.exit(fail ? 1 : 0);

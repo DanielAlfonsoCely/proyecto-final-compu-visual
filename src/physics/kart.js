@@ -15,6 +15,7 @@ const _a = new THREE.Vector3();
 const _b = new THREE.Vector3();
 const _m = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
+const _sc = {}; // consulta de atajo (se reutiliza)
 
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const wrapAngle = (a) => {
@@ -137,6 +138,8 @@ export function createKart({ id, characterId, stats, position, quaternion }) {
     graceTimer: 0,                           // s inmune a golpes tras un rescate
     /** Rescate tras caerse: phase '' | 'fall' | 'catch' | 'fly' | 'drop', u = 0..1 dentro de la fase. */
     rescue: { active: false, phase: '', u: 0, elapsed: 0 },
+    shortcut: -1,                            // atajo oculto en el que va (-1 = pista principal)
+    shortcutD: 0,                            // metros recorridos dentro del atajo
     get safeT() { return lastValidT; },      // último t seguro (punto de rescate)
     set safeT(v) { lastValidT = v; },
     pushVelocity: new THREE.Vector3(),       // empuje lateral de choques (decae aparte del agarre)
@@ -564,30 +567,44 @@ export function createKart({ id, characterId, stats, position, quaternion }) {
   function trackFrame(dt, track) {
     const prevT = kart.t;
     kart.t = track.closestT(kart.position, kart.t);
-    advanceProgress(track, prevT);
     const s = (sample = track.sample(kart.t));
     _a.subVectors(kart.position, s.position);
     kart.lateral = _a.dot(s.right);
 
+    // Atajo oculto: fuera de la pista principal pero dentro del corredor de un atajo, mandan sus bordes
+    // y el progreso avanza como si se recorriera el tramo de pista que se salta.
+    const sc = track.shortcutAt ? track.shortcutAt(kart.position, kart.shortcut, kart.shortcutD, _sc) : null;
+    const offMain = Math.abs(kart.lateral) > s.halfWidth - C.KART_RADIUS;
+    const onSc = !!sc && offMain && (sc.inside || (kart.shortcut === sc.id && Math.abs(sc.lateral) < sc.halfWidth + 8));
+    if (onSc) {
+      kart.shortcut = sc.id;
+      kart.shortcutD = sc.d;
+      kart.t = sc.t;
+    } else kart.shortcut = -1;
+    advanceProgress(track, prevT);
+
     // Pared suave (salvo en los bordes abiertos: ahí el kart se puede caer)
-    const limit = Math.max(0.5, s.halfWidth - C.KART_RADIUS);
-    const openSide = kart.lateral < 0 ? s.openLeft : s.openRight;
-    if (Math.abs(kart.lateral) > limit && !openSide) {
-      const side = Math.sign(kart.lateral);
-      kart.position.addScaledVector(s.right, -side * (Math.abs(kart.lateral) - limit));
-      kart.lateral = side * limit;
+    const halfW = onSc ? sc.halfWidth : s.halfWidth;
+    const lat = onSc ? sc.lateral : kart.lateral;
+    const right = onSc ? _b.set(sc.rx, 0, sc.rz) : s.right;
+    const limit = Math.max(0.5, halfW - C.KART_RADIUS);
+    const openSide = onSc ? sc.open : kart.lateral < 0 ? s.openLeft : s.openRight;
+    if (Math.abs(lat) > limit && !openSide) {
+      const side = Math.sign(lat);
+      kart.position.addScaledVector(right, -side * (Math.abs(lat) - limit));
+      if (!onSc) kart.lateral = side * limit;
       const v = kart.velocity;
-      const vOut = v.dot(s.right) * side;
-      const pOut = kart.pushVelocity.dot(s.right) * side;
-      if (pOut > 0) kart.pushVelocity.addScaledVector(s.right, -side * pOut);
+      const vOut = v.dot(right) * side;
+      const pOut = kart.pushVelocity.dot(right) * side;
+      if (pOut > 0) kart.pushVelocity.addScaledVector(right, -side * pOut);
       if (vOut > 0) {
         // quita la componente hacia la pared pero conserva la rapidez (se desvía a lo largo de la pared)
         const hs0 = Math.hypot(v.x, v.z);
-        v.addScaledVector(s.right, -side * vOut);
+        v.addScaledVector(right, -side * vOut);
         const hs1 = Math.hypot(v.x, v.z);
         if (hs1 > 1e-3) { v.x *= hs0 / hs1; v.z *= hs0 / hs1; }
         if (vOut > C.WALL_HIT_MIN_SPEED) {
-          kart.pushVelocity.addScaledVector(s.right, -side * Math.max(C.WALL_BOUNCE_MIN, vOut * C.WALL_BOUNCE));
+          kart.pushVelocity.addScaledVector(right, -side * Math.max(C.WALL_BOUNCE_MIN, vOut * C.WALL_BOUNCE));
           // el rumbo gira hacia la nueva dirección de la velocidad (rebote hacia adentro)
           if (hs1 > 1) {
             const diff = wrapAngle(headingFromDir(v) - heading);
@@ -611,7 +628,7 @@ export function createKart({ id, characterId, stats, position, quaternion }) {
     }
 
     // Techo de cueva
-    if (s.ceilingHeight != null) {
+    if (s.ceilingHeight != null && !onSc) {
       const base = kart.grounded ? kart.groundHeight : s.position.y;
       const maxY = base + s.ceilingHeight - C.KART_HEIGHT;
       if (kart.position.y > maxY) {
@@ -653,9 +670,10 @@ export function createKart({ id, characterId, stats, position, quaternion }) {
 
     // Caída: fuera de un borde abierto, en el hueco de un salto o muy por debajo de la pista → rescate
     if (!kart.grounded) {
-      const below = s.position.y - kart.position.y;
-      const offOpen = openSide && Math.abs(kart.lateral) > s.halfWidth + C.FALL_EDGE_MARGIN;
-      if ((offOpen && below > C.FALL_DETECT_DEPTH) || (!s.hasGround && below > C.GAP_FALL_DEPTH) || below > C.FALL_RESPAWN_DEPTH) {
+      const below = (onSc ? sc.y : s.position.y) - kart.position.y;
+      const offOpen = openSide && Math.abs(lat) > halfW + C.FALL_EDGE_MARGIN;
+      const gap = !onSc && !s.hasGround;
+      if ((offOpen && below > C.FALL_DETECT_DEPTH) || (gap && below > C.GAP_FALL_DEPTH) || below > C.FALL_RESPAWN_DEPTH) {
         startRescue(track);
       }
     }
@@ -764,6 +782,7 @@ export function createKart({ id, characterId, stats, position, quaternion }) {
     kart.t = t;
     advanceProgress(track, prevT);
     kart.lateral = 0;
+    kart.shortcut = -1;
     lastValidT = t;
     sample = track.sample(t);
     kart.grounded = true;
@@ -804,6 +823,7 @@ export function createKart({ id, characterId, stats, position, quaternion }) {
     kart.t = t;
     advanceProgress(track, prevT);
     kart.lateral = 0;
+    kart.shortcut = -1;
     lastValidT = t;
     sample = s;
     kart.grounded = true;

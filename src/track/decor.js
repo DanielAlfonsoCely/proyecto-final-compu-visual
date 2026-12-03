@@ -67,6 +67,7 @@ export function buildDecor(f, ctx) {
     (roadGrid.get(k) ?? roadGrid.set(k, []).get(k)).push(i);
   }
   const onRoad = (x, z, y) => {
+    if (ctx.shortcutBlocks?.(x, z, y)) return true;
     const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL);
     for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) {
       const list = roadGrid.get((cx + a) * 73856093 ^ (cz + b) * 19349663);

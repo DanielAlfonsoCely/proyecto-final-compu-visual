@@ -10,6 +10,8 @@ import { buildRoad } from './road.js';
 import { layoutPickups, buildPickups } from './pickups.js';
 import { buildTerrain } from './terrain.js';
 import { buildDecor } from './decor.js';
+import { buildShortcutPaths, createShortcutQueries, carveTerrain, shortcutBlocks } from './shortcuts.js';
+import { buildShortcutGround, buildShortcutDressing } from './shortcutMeshes.js';
 
 export const TRACKS = [
   { id: 'pico',  name: 'Pico Escarcha', theme: 'snow' },
@@ -89,6 +91,9 @@ export function buildTrack(trackId) {
   const def = TRACK_DEFS[meta.id];
   const f = buildPath(def);
   const { sample, closestT } = createQueries(f);
+  // Atajos ocultos: caminos alternos (antes del suelo, para abrir los bordillos donde se juntan)
+  const shortcuts = buildShortcutPaths(f, def);
+  const scq = createShortcutQueries(shortcuts, f);
   const group = new THREE.Group();
   group.name = `track-${meta.id}`;
   const res = createResources();
@@ -98,14 +103,22 @@ export function buildTrack(trackId) {
   const startLineIndex = f.loop ? 0 : Math.round(START_LINE_S / f.ds);
   const lineIndices = f.loop ? [0] : [startLineIndex, f.finishIndex];
   const ctx = { theme: meta.theme, def, group, res, ground, light, startLineIndex, lineIndices, frames: f };
+  // el terreno se talla y los adornos se apartan donde pasa un atajo
+  const blockTmp = {};
+  ctx.carve = (pos) => carveTerrain(shortcuts, pos);
+  ctx.shortcutBlocks = (x, z, y) => shortcutBlocks(shortcuts, x, z, y, blockTmp);
 
   const { groundMeshes, rampBase } = buildRoad(f, ctx);
   ctx.rampBase = rampBase;
+  groundMeshes.push(...buildShortcutGround(shortcuts, ctx));
   ground.build();
   const layout = layoutPickups(f, def);
+  layout.pads.push(...shortcutPads(shortcuts, def, scq, f));
   const pickups = buildPickups(f, ctx, layout);
   const terrain = buildTerrain(f, ctx);
   const decor = buildDecor(f, ctx, layout);
+  const scDress = buildShortcutDressing(shortcuts, ctx);
+  let actors = null;
   const culler = createDistanceCuller(group, CULL_DIST[meta.theme] ?? 500);
 
   const _q = new THREE.Quaternion();
@@ -142,7 +155,10 @@ export function buildTrack(trackId) {
       pickups.update(dt, time);
       terrain.update(dt, time);
       decor.update(dt, time);
+      scDress.update(dt, time, actors);
     },
+    /** Extra: posiciones (Vector3) de los karts, para que las cortinas de los atajos se aparten. */
+    setActors(list) { actors = list; },
     dispose() {
       decor.dispose?.();
       res.dispose();
@@ -154,5 +170,29 @@ export function buildTrack(trackId) {
     startLineT: startLineIndex / f.finishIndex,
     loop: !!f.loop,              // circuito cerrado: t da la vuelta (sample(t) usa t mod 1)
     laps: f.loop ? (def.laps ?? 3) : 1,
+    // Atajos ocultos (extra): caminos con su tabla de puntos, consulta para la física y muestreo para la IA
+    shortcuts,
+    shortcutAt: (pos, hintId, hintD, out) => scq.at(pos, hintId, hintD, out),
+    shortcutSample: (id, d, out) => scq.sample(shortcuts[id], d, out),
   };
+}
+
+/** Boost pads dentro de los atajos (def.shortcuts[n].pads = metros desde la entrada). */
+function shortcutPads(paths, def, scq, f) {
+  const out = [];
+  const tmp = { position: new THREE.Vector3(), tangent: new THREE.Vector3(), right: new THREE.Vector3() };
+  paths.forEach((p, n) => {
+    for (const d of def.shortcuts[n].pads ?? []) {
+      scq.sample(p, d, tmp);
+      const tt = p.t0 + (d / p.length) * p.mainSpan / f.length;
+      out.push({ pose: {
+        position: tmp.position.clone().add(new THREE.Vector3(0, 0.04, 0)),
+        yaw: Math.atan2(-tmp.tangent.x, -tmp.tangent.z),
+        pitch: Math.asin(Math.max(-1, Math.min(1, tmp.tangent.y))),
+        t: f.loop ? tt - Math.floor(tt) : Math.min(1, tt),
+        shortcut: p.id,
+      } });
+    }
+  });
+  return out;
 }

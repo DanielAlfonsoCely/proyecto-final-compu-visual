@@ -6,6 +6,10 @@ export default {
   seed: 2214,
   loop: true,
   laps: 3,
+  // Atajo oculto: detrás de las lianas, un sendero con un puente colgante sin baranda.
+  shortcuts: [
+    { name: 'Sendero de lianas', from: 1560, to: 2150, side: 'L', angle: 25, k: 0.45, halfWidth: 4.2 },
+  ],
   segments: [
     { type: 'open', length: 90, slope: 2, halfWidth: 9.5, start: true },
     { type: 'open', length: 130, turn: -35, slope: 3 },
