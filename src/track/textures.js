@@ -82,6 +82,30 @@ export function roadTexture(theme, seed = 1) {
       ctx.fillStyle = rng.chance(0.5) ? '#3d2a16' : '#c9a06a';
       wrapDraw(S, rng.range(0, S), rng.range(0, S), (x, y) => ctx.fillRect(x, y, 3, 3));
     }
+  } else if (theme === 'desert') {
+    noiseFill(ctx, S, 0xc29a62, 0xe6c590, 8, seed);
+    // Ondas de viento en la arena y rodadas compactadas
+    ctx.strokeStyle = '#a97c48';
+    ctx.lineWidth = 2;
+    for (let k = 0; k < 18; k++) {
+      ctx.globalAlpha = rng.range(0.12, 0.25);
+      const y0 = rng.range(0, S), amp = rng.range(3, 7), ph = rng.range(0, 6);
+      for (const oy of [-S, 0, S]) {
+        ctx.beginPath();
+        for (let x = 0; x <= S; x += 8) ctx.lineTo(x, y0 + oy + Math.sin((x / S) * Math.PI * 4 + ph) * amp);
+        ctx.stroke();
+      }
+    }
+    ctx.globalAlpha = 0.22;
+    ctx.fillStyle = '#8a6236';
+    for (const u of [0.3, 0.7]) ctx.fillRect(u * S - 13, 0, 26, S);
+    // Piedritas
+    ctx.globalAlpha = 0.6;
+    for (let i = 0; i < 520; i++) {
+      ctx.fillStyle = rng.pick(['#8a5a34', '#f3dcae', '#b0703e', '#6e4a2c']);
+      const r = rng.range(1, 3.2);
+      wrapDraw(S, rng.range(0, S), rng.range(0, S), (x, y) => ctx.fillRect(x, y, r, r));
+    }
   } else {
     noiseFill(ctx, S, 0x231a18, 0x4e3c36, 10, seed);
     // Grietas con brillo de lava
@@ -120,7 +144,8 @@ export function deckTexture(theme, seed = 2) {
   const ctx = c.getContext('2d');
   const rng = createRng(seed);
   const pal = theme === 'snow' ? ['#bfe3f7', '#a6d3ee', '#d6f0ff', '#7fb3d6']
-    : theme === 'jungle' ? ['#8a5a2e', '#9c6a38', '#7a4c26', '#3e2612'] : ['#4a3a36', '#3a2e2a', '#5a4640', '#140e0c'];
+    : theme === 'jungle' ? ['#8a5a2e', '#9c6a38', '#7a4c26', '#3e2612']
+      : theme === 'desert' ? ['#c9a070', '#b88c5c', '#d8b07e', '#5a3a1e'] : ['#4a3a36', '#3a2e2a', '#5a4640', '#140e0c'];
   const planks = 8;
   for (let i = 0; i < planks; i++) {
     ctx.fillStyle = pal[i % 3];
@@ -208,7 +233,7 @@ export function detailTexture(seed = 3, kind = 'rock') {
   const S = 256;
   const c = canvas(S);
   const ctx = c.getContext('2d');
-  noiseFill(ctx, S, kind === 'snow' ? 0xd4dbe4 : 0x9a9a9a, 0xffffff, 6, seed, 5);
+  noiseFill(ctx, S, kind === 'snow' ? 0xd4dbe4 : kind === 'sand' ? 0xc4c4c4 : 0x9a9a9a, 0xffffff, 6, seed, 5);
   const rng = createRng(seed);
   ctx.globalAlpha = 0.25;
   for (let i = 0; i < 400; i++) {
@@ -371,7 +396,7 @@ export function glowTexture() {
   return toTexture(c, { repeat: false });
 }
 
-/** Tira de la cortina que esconde un atajo (con alfa): ramas escarchadas, lianas con hojas o cintas de ceniza. */
+/** Tira de la cortina que esconde un atajo (con alfa): ramas escarchadas, lianas con hojas, cintas de ceniza u hojas de palma secas. */
 export function curtainTexture(theme, seed = 5) {
   const W = 64, H = 256;
   const c = canvas(W, H);
@@ -387,7 +412,8 @@ export function curtainTexture(theme, seed = 5) {
   };
   const cols = theme === 'jungle' ? ['#2f6b22', '#3f8a2c', '#4f9f34', '#2a5a1c', '#5fae3e']
     : theme === 'snow' ? ['#eaf4fb', '#ffffff', '#cfe4f2', '#b7d3e6', '#2f5a3a']
-      : ['#2c2220', '#3a2c28', '#241b19', '#4a3a34', '#1a1312'];
+      : theme === 'desert' ? ['#b9a35a', '#a08a44', '#cdb56e', '#8a7a3a', '#6f7a3a']
+        : ['#2c2220', '#3a2c28', '#241b19', '#4a3a34', '#1a1312'];
   for (let y = 0; y < H - 10; y += 5) {
     const spread = W * (0.48 - (y / H) * 0.18);
     for (let n = 0; n < 3; n++) {
@@ -401,6 +427,13 @@ export function curtainTexture(theme, seed = 5) {
     ctx.lineWidth = 3;
     ctx.beginPath();
     for (let y = 0; y <= H; y += 8) ctx.lineTo(W / 2 + Math.sin(y * 0.08) * 6, y);
+    ctx.stroke();
+  } else if (theme === 'desert') {
+    // nervio central de la hoja de palma
+    ctx.strokeStyle = '#7a6230';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    for (let y = 0; y <= H - 20; y += 8) ctx.lineTo(W / 2 + Math.sin(y * 0.05) * 3, y);
     ctx.stroke();
   } else if (theme === 'snow') {
     // carámbanos en la punta

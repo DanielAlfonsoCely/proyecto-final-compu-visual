@@ -1,5 +1,5 @@
 // Galería de arte para revisar modelos (NO la importa el juego). Abrir /tests/art-gallery.html
-// Parámetros: ?view=chars|char|states|props|particles|env &theme=snow|jungle|volcano &angle=front|34|side|back|top &id=tuko
+// Parámetros: ?view=chars|char|states|props|particles|env &theme=snow|jungle|volcano|desert &angle=front|34|side|back|top &id=tuko
 import * as THREE from 'three';
 import { CHARACTERS } from '../core/data.js';
 import { PROP_KINDS } from '../core/contracts.js';
@@ -16,8 +16,8 @@ const nav = document.getElementById('nav');
 for (const [label, url] of [
   ['personajes 3/4', '?view=chars&angle=34'], ['personajes frente', '?view=chars&angle=front'], ['atrás', '?view=chars&angle=back'],
   ['estados', '?view=states'], ['props nieve', '?view=props&theme=snow'], ['props selva', '?view=props&theme=jungle'],
-  ['props volcán', '?view=props&theme=volcano'], ['partículas', `?view=particles&theme=${theme}`],
-  ['entorno nieve', '?view=env&theme=snow'], ['entorno selva', '?view=env&theme=jungle'], ['entorno volcán', '?view=env&theme=volcano'],
+  ['props volcán', '?view=props&theme=volcano'], ['props desierto', '?view=props&theme=desert'], ['partículas', `?view=particles&theme=${theme}`],
+  ['entorno nieve', '?view=env&theme=snow'], ['entorno selva', '?view=env&theme=jungle'], ['entorno volcán', '?view=env&theme=volcano'], ['entorno desierto', '?view=env&theme=desert'],
 ]) {
   const a = document.createElement('a');
   a.href = url; a.textContent = label;
@@ -42,7 +42,7 @@ const env = createEnvironment(theme);
 env.apply(scene);
 scene.add(env.group);
 
-const GROUND = { snow: 0xeef4fb, jungle: 0x6fa84a, volcano: 0x5a3328 };
+const GROUND = { snow: 0xeef4fb, jungle: 0x6fa84a, volcano: 0x5a3328, desert: 0xe3b877 };
 const ground = new THREE.Mesh(new THREE.CircleGeometry(400, 48), new THREE.MeshStandardMaterial({ color: GROUND[theme] ?? GROUND.snow, roughness: 0.95 }));
 ground.rotation.x = -Math.PI / 2;
 ground.receiveShadow = true;
@@ -130,7 +130,7 @@ if (view === 'chars') {
   placeCamera(20, 7, 0.8);
 } else if (view === 'props') {
   // los pequeños adelante, los grandes atrás
-  const order = ['rock', 'bush', 'flower', 'crystal', 'snowman', 'sign', 'lantern', 'mushroom', 'cactus', 'flag', 'geyser', 'ruin', 'tree', 'bigRock'];
+  const order = ['rock', 'bush', 'flower', 'crystal', 'snowman', 'sign', 'lantern', 'mushroom', 'cactus', 'flag', 'geyser', 'ruin', 'tree', 'bigRock', 'hoodoo'];
   const kinds = [...order, ...PROP_KINDS.filter((k) => k !== 'arch' && !order.includes(k))];
   const cols = 7;
   kinds.forEach((kind, i) => {

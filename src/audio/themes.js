@@ -14,6 +14,7 @@ export const SCALES = {
   major: [0, 2, 4, 5, 7, 9, 11],
   minor: [0, 2, 3, 5, 7, 8, 10],
   dorian: [0, 2, 3, 5, 7, 9, 10],
+  phrygianDom: [0, 1, 4, 5, 7, 8, 10], // aire desértico (segundo grado bemol, tercera mayor)
 };
 
 // ---------------- MENÚ: relajado y pegadizo (Fa mayor, shuffle) ----------------
@@ -164,6 +165,43 @@ const canonB = {
   fill: { k: 'x.......x.......', s: 'x.x.x.x.xxxxXXXX', t: '........x.x.x.x.', x: '..............x.' },
 };
 
+// ---------------- DUNAS: calor y espejismo (Re frigio dominante, groove de tambores) ----------------
+const dunasA = {
+  chords: [1, 2, 1, 2, 4, 2, 1, 1],
+  melody: [
+    '5 . 6 5 3 . 2 1',
+    '2 - - 3 2 1 . .',
+    '5 . 6 5 8 - 7 6',
+    '5 - 6 5 3 - 2 -',
+    '4 . 4 6 8 - 6 4',
+    '3 - 2 - 4 3 2 .',
+    '1 . 2 3 5 . 3 2',
+    '1 - - - . . 0 2',
+  ],
+  bass: 'R..R..5.R..R.5O.',
+  padRhythm: 'x---------------',
+  drums: { k: 'x.....x...x.....', p: '..x..x.x..x..x.x', l: 'x.......x...x...', z: 'g.x.g.x.g.x.g.x.' },
+  fill: { k: 'x.....x.........', p: 'x.x.x.x.xxxx....', l: '........x.x.xxxx', z: 'g.x.g.x.g.x.g.x.' },
+};
+const dunasB = {
+  chords: [6, 7, 1, 1, 4, 5, 2, 1],
+  melody: [
+    '8 - - 9 8 - 6 .',
+    '7 - 6 - 5 - . .',
+    '8 . 9 10 9 8 6 5',
+    '5 - - - - - . .',
+    '11 - 10 - 9 - 8 -',
+    '9 - 8 - 7 - 5 .',
+    '6 - 5 - 2 - 3 2',
+    '1 - - - 5 - 8 -',
+  ],
+  bass: 'R..R..5.R..R.5O.',
+  chordRhythm: 'x.....x.....x...',
+  padRhythm: 'x-------x-------',
+  drums: { k: 'x.....x...x.....', c: '....x.......x...', p: '..x..x.x..x..x.x', l: 'x.......x...x...', o: '..............x.' },
+  fill: { k: 'x.....x.x.......', p: 'x.x.x.x.xxxx....', t: '........x.x.x.x.', c: '....x...........' },
+};
+
 export const THEMES = {
   menu: {
     bpm: 100, swing: 0.28, root: 53, scale: 'major',
@@ -191,6 +229,13 @@ export const THEMES = {
     lead: 'sawLead', chordInst: 'stab', padInst: 'pad', bassInst: 'bassSaw',
     leadOct: 12, bassOct: -12, gain: 0.45, crash: true,
     sections: { A: canonA, B: canonB },
+    order: ['A', 'B', 'A', 'B'],
+  },
+  dunas: {
+    bpm: 124, swing: 0.1, root: 50, scale: 'phrygianDom',
+    lead: 'squareLead', chordInst: 'stab', padInst: 'softPad', bassInst: 'bassRound',
+    leadOct: 12, bassOct: -12, gain: 0.45, crash: false,
+    sections: { A: dunasA, B: dunasB },
     order: ['A', 'B', 'A', 'B'],
   },
 };

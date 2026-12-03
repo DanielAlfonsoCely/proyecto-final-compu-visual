@@ -3,7 +3,7 @@
 // aparece con rebote, tiembla en el vuelo y revienta. Después el kart parpadea mientras es inmune.
 import * as THREE from 'three';
 
-const TINT = { snow: 0xbfe8ff, jungle: 0xa8f5b8, volcano: 0xffb878 };
+const TINT = { snow: 0xbfe8ff, jungle: 0xa8f5b8, volcano: 0xffb878, desert: 0x9ff5ec };
 const easeOutBack = (x) => 1 + 2.4 * (x - 1) ** 3 + 1.4 * (x - 1) ** 2;
 
 export function createRescueBubbles(scene, theme, racers) {

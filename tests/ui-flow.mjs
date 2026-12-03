@@ -57,7 +57,7 @@ async function run(name, ctxOpts, touch) {
   await page.waitForSelector('.cr-track');
   await page.waitForTimeout(900);
   await shot('05-tracks');
-  check(await page.locator('.cr-track.is-locked').count() === 2, 'dos pistas bloqueadas al inicio');
+  check(await page.locator('.cr-track.is-locked').count() === 3, 'tres pistas bloqueadas al inicio');
 
   await click('.cr-track[data-track="pico"]');
   await page.waitForSelector('.cr-hud', { timeout: 30000 });

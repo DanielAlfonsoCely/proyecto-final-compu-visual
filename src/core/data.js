@@ -55,5 +55,5 @@ export const PLACE_REWARDS = [150, 100, 70, 40, 20, 20];
 export const RACERS_PER_RACE = 6;
 
 // Nivel de mejoras de la IA por pista [min, max]
-export const AI_UPGRADE_RANGE = { pico: [0, 1], selva: [1, 3], canon: [3, 5] };
-export const TRACK_ORDER = ['pico', 'selva', 'canon'];
+export const AI_UPGRADE_RANGE = { pico: [0, 1], selva: [1, 3], canon: [3, 5], dunas: [4, 5] };
+export const TRACK_ORDER = ['pico', 'selva', 'canon', 'dunas'];

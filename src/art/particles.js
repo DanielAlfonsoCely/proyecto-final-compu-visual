@@ -29,6 +29,7 @@ const THEME_DUST = {
   snow: { alpha: 0.85, pal: [[0xf6faff, 0xdbe8f7, 0, 3], [0xcfe3f7, 0xeaf3fc, 0, 1]], gravity: 1.5 },
   jungle: { alpha: 0.7, pal: [[0x8a6a45, 0xb59a74, 0, 4], [0x5a4630, 0x8a7352, 0, 2], [0x55b13f, 0x8fd14f, 1, 2]], gravity: 0.6 },
   volcano: { alpha: 0.7, pal: [[0x9a4f36, 0xc7826a, 0, 3], [0x4a403c, 0x7d726b, 0, 3], [0x2e2927, 0x5a514d, 0, 1]], gravity: -0.3 },
+  desert: { alpha: 0.75, pal: [[0xe3c08a, 0xf2dfb6, 0, 4], [0xc9945a, 0xe0b884, 0, 2]], gravity: 0.4 },
 };
 const pickPal = (pal) => {
   let t = 0;

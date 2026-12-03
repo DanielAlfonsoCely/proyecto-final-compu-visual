@@ -19,6 +19,11 @@ export const TRACKS = {
     blurb: 'Tramos aéreos y túneles de lava',
     colors: ['#2b1538', '#c4442a', '#ff9f4a'], accent: '#ff7b2e', music: 'canon',
   },
+  dunas: {
+    name: 'Dunas Espejismo', theme: 'desert', themeName: 'Desierto',
+    blurb: 'Dunas, mesas de arenisca y un oasis',
+    colors: ['#b5633a', '#5fb0e8', '#f3dcb0'], accent: '#2ec4b6', music: 'dunas',
+  },
 };
 
 export const trackName = (id) => TRACKS[id]?.name ?? id;

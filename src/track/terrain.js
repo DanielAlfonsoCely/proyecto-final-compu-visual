@@ -141,7 +141,7 @@ export function buildTerrain(f, ctx) {
   const animated = [];
 
   // --- Laderas (una tira de 15 columnas: lado izq lejano → centro → lado der lejano) ---
-  const detail = res.tex(detailTexture(def.seed, theme === 'snow' ? 'snow' : 'rock'));
+  const detail = res.tex(detailTexture(def.seed, theme === 'snow' ? 'snow' : theme === 'desert' ? 'sand' : 'rock'));
   const terrainMat = res.mat(new THREE.MeshStandardMaterial({ map: detail, vertexColors: true, roughness: 0.95, metalness: 0, emissive: theme === 'volcano' ? 0x3a1a12 : 0x000000 }));
   ctx.terrainMat = terrainMat;
   const cFlat = new THREE.Color(pal.terrainFlat), cSteep = new THREE.Color(pal.terrainSteep);
@@ -355,6 +355,12 @@ function buildFarTerrain(f, ctx) {
       const hRel = (y - yBot) / Math.max(1, yTop - yBot + 200);
       if (theme === 'snow') tmp.copy(cLow).lerp(cHigh, smoothstep(0.05, 0.6, hRel + far * 0.3));
       else if (theme === 'jungle') tmp.copy(cLow).lerp(cMid, smoothstep(0, 0.5, hRel)).lerp(cHigh, smoothstep(0.7, 1.2, hRel));
+      else if (theme === 'desert') {
+        // dunas: crestas claras y valles en sombra, más vetas horizontales de arenisca en lo alto
+        const dune = 0.5 + 0.5 * Math.sin(x / 38 + fbm2D(x / 160, z / 160, def.seed + 5, 3) * 6);
+        tmp.copy(cLow).lerp(cMid, smoothstep(-0.1, 0.5, hRel) * 0.6 + dune * 0.4).lerp(cHigh, smoothstep(0.75, 1.3, hRel));
+        if (hRel > 0.5 && Math.sin(y / 4.5) > 0.6) tmp.lerp(cLow, 0.35);
+      }
       else tmp.copy(cLow).lerp(cMid, smoothstep(-0.1, 0.6, hRel)).lerp(cHigh, smoothstep(0.8, 1.4, hRel));
       tmp.multiplyScalar(0.85 + fbm2D(x / 40, z / 40, def.seed + 3, 2) * 0.3);
       col[v * 3] = tmp.r; col[v * 3 + 1] = tmp.g; col[v * 3 + 2] = tmp.b;

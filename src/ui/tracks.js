@@ -23,6 +23,11 @@ function trackArt(id) {
   } else if (t.theme === 'jungle') {
     extra = `<path d="M0 140 Q80 80 170 120 T360 100 V190 H0Z" fill="#2f9e68"/><g fill="#176b44"><circle cx="50" cy="118" r="30"/><circle cx="110" cy="130" r="26"/><circle cx="290" cy="112" r="34"/><circle cx="330" cy="135" r="24"/></g>
       <rect x="45" y="140" width="10" height="50" fill="#5b3a1e"/><rect x="286" y="140" width="10" height="50" fill="#5b3a1e"/><path d="M0 190 Q140 130 360 175 V190Z" fill="#6bd16a"/>`;
+  } else if (t.theme === 'desert') {
+    extra = `<path d="M0 150 V112 H40 L46 100 H92 L98 112 V150Z M250 150 V96 H262 L266 84 H318 L322 96 H334 V150Z" fill="#c06a3e"/><path d="M40 118 H98 M250 104 H334 M250 120 H334" stroke="#8a4a2e" stroke-width="4"/>
+      <path d="M-10 190 Q90 128 190 158 T380 138 V190Z" fill="#e6bd7e"/><path d="M0 190 Q160 150 360 182 V190Z" fill="#d6a462"/><ellipse cx="118" cy="168" rx="38" ry="7" fill="#2fb0a8"/>
+      <g fill="#4f8a4a"><rect x="296" y="128" width="7" height="34" rx="3.5"/><rect x="288" y="138" width="6" height="14" rx="3"/><rect x="305" y="134" width="6" height="12" rx="3"/></g>
+      <g stroke="#7a5a32" stroke-width="3" fill="none"><path d="M96 168 Q92 140 100 124"/><path d="M140 168 Q146 146 138 130"/></g><g fill="#4f8a36"><ellipse cx="100" cy="124" rx="12" ry="4"/><ellipse cx="138" cy="130" rx="11" ry="4"/></g>`;
   } else {
     extra = `<path d="M0 150 L70 60 L110 100 L170 30 L230 110 L290 70 L360 150 V190 H0Z" fill="#3b1c2c"/><path d="M170 30 L152 62 L164 56 L170 72 L180 56 L190 64Z" fill="#ff7b2e"/>
       <path d="M-10 190 Q120 130 220 160 T380 140 V190Z" fill="#5a2a22"/><path d="M0 182 Q150 150 360 178 V190H0Z" fill="#ff7b2e"/>`;

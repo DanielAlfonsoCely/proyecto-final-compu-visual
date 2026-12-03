@@ -24,8 +24,8 @@ const STEP = 1 / 30;           // sub-paso máximo de simulación
 const FINISH_T = 0.9999;
 const GRACE = 5;               // s tras la meta del jugador antes de cerrar la carrera
 const RUBBER_DIST = 80;        // m para el efecto completo del rubber-banding (cuánto, según la dificultad)
-const THEME_DUST = { snow: 0xeaf6ff, jungle: 0xa58f5e, volcano: 0x6a5750 };
-const THEME_NAME = { pico: 'snow', selva: 'jungle', canon: 'volcano' };
+const THEME_DUST = { snow: 0xeaf6ff, jungle: 0xa58f5e, volcano: 0x6a5750, desert: 0xd9b47a };
+const THEME_NAME = { pico: 'snow', selva: 'jungle', canon: 'volcano', dunas: 'desert' };
 
 /**
  * @param {import('../core/game.js').Game} game

@@ -17,6 +17,7 @@ export const TRACKS = [
   { id: 'pico',  name: 'Pico Escarcha', theme: 'snow' },
   { id: 'selva', name: 'Selva Eco',     theme: 'jungle' },
   { id: 'canon', name: 'Cañón Brasa',   theme: 'volcano' },
+  { id: 'dunas', name: 'Dunas Espejismo', theme: 'desert' },
 ];
 
 export { TRACK_DEFS } from './defs/index.js';
@@ -47,7 +48,7 @@ function createResources() {
 }
 
 // Distancia a partir de la cual las mallas de la pista se ocultan (la niebla de cada tema ya las cubre por completo)
-const CULL_DIST = { snow: 580, jungle: 460, volcano: 440 };
+const CULL_DIST = { snow: 580, jungle: 460, volcano: 440, desert: 540 };
 
 /**
  * Oculta las mallas lejanas del grupo. Una malla ayudante (sin color) recibe la cámara en onBeforeRender

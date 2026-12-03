@@ -13,11 +13,11 @@ const T = { open: 0, narrow: 1, cave: 2, jump: 3, boost: 4, slalom: 5 };
 // Variantes usadas por tipo (menos variantes = menos draw calls)
 const VARIANT_CAP = { tree: 2, rock: 2, bigRock: 1, bush: 1, crystal: 1, flower: 1, mushroom: 1, cactus: 1 };
 const NO_JITTER = new Set(['glow', 'ice', 'jet', 'cloth']);
-const GATE_COLORS = { snow: ['#2a6fdb', '#ff7a3a'], jungle: ['#d8452a', '#ffe14a'], volcano: ['#ff7a1a', '#ffe27a'] };
+const GATE_COLORS = { snow: ['#2a6fdb', '#ff7a3a'], jungle: ['#d8452a', '#ffe14a'], volcano: ['#ff7a1a', '#ffe27a'], desert: ['#c2452d', '#2ec4b6'] };
 const MAX_LIGHTS = 4;     // PointLights reales por pista (las demás luces de cueva van horneadas)
 
 // Radio de ocupación aproximado (m) por tipo, para que no se solapen
-const RADIUS = { snowman: 1.2, ruin: 1.5, tree: 1.6, rock: 1.3, bigRock: 4.2, bush: 1.2, flower: 0.5, crystal: 1.1, mushroom: 1.0, cactus: 0.9 };
+const RADIUS = { snowman: 1.2, ruin: 1.5, tree: 1.6, rock: 1.3, bigRock: 4.2, bush: 1.2, flower: 0.5, crystal: 1.1, mushroom: 1.0, cactus: 0.9, hoodoo: 2.6 };
 // Tabla por tema y banda: [kind, peso, escalaMin, escalaMax]
 const TABLE = {
   snow: {
@@ -34,6 +34,11 @@ const TABLE = {
     near: [['rock', 4, 0.7, 1.4], ['cactus', 2, 0.8, 1.2], ['crystal', 1.2, 0.6, 1.1], ['bush', 1, 0.7, 1.1]],
     mid: [['rock', 4, 1, 2.0], ['tree', 3, 0.9, 1.4], ['cactus', 2, 1, 1.6], ['bigRock', 1.2, 0.8, 1.3], ['crystal', 0.8, 1, 1.8]],
     far: [['bigRock', 4, 1.1, 2.2], ['rock', 3, 1.5, 2.6], ['tree', 2, 1.2, 1.8]],
+  },
+  desert: {
+    near: [['cactus', 3, 0.7, 1.1], ['rock', 3, 0.6, 1.2], ['bush', 2.5, 0.7, 1.1], ['flower', 1.2, 0.8, 1.2]],
+    mid: [['cactus', 4, 0.9, 1.5], ['rock', 3, 1, 1.9], ['tree', 1.5, 0.9, 1.3], ['bush', 1.5, 1, 1.5], ['bigRock', 1, 0.7, 1.2]],
+    far: [['bigRock', 3, 1.1, 2.0], ['hoodoo', 2, 1.0, 1.6], ['cactus', 2, 1.3, 1.9], ['rock', 2, 1.5, 2.4]],
   },
 };
 
@@ -249,6 +254,21 @@ export function buildDecor(f, ctx) {
       for (let k = 0; k < 3; k++) {
         tryInst('ruin', i + k * 5, side, d + rng.range(-1.5, 3), rng.range(0.8, 1.25), false);
       }
+    });
+  } else if (theme === 'desert') {
+    // Chimeneas de arenisca y oasis: grupos de palmas con matas alrededor
+    take(70).forEach((i, n) => {
+      tryInst('hoodoo', i + 5, n % 2 ? -1 : 1, rng.range(9, 18), rng.range(0.9, 1.4), false);
+    });
+    take(160).forEach((i, n) => {
+      const side = n % 2 ? 1 : -1;
+      const d = rng.range(8, 13);
+      for (let k = 0; k < 4; k++) tryInst('tree', i + k * 4, side, d + rng.range(-1.5, 4), rng.range(0.8, 1.15), false);
+      for (let k = 0; k < 3; k++) tryInst('bush', i + k * 5 + 2, side, d - 2 + rng.range(-1, 2), rng.range(0.8, 1.2), false);
+    });
+    take(190).forEach((i, n) => {
+      const side = n % 2 ? -1 : 1;
+      for (let k = 0; k < 2; k++) tryInst('ruin', i + k * 6, side, rng.range(7, 11), rng.range(0.85, 1.2), false);
     });
   } else {
     // Géiseres y cristales rojos

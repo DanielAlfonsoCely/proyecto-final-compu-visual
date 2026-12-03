@@ -21,4 +21,11 @@ export const THEMES = {
     floor: 'lava', waterColor: 0xff5a10, skirt: 0x3a2c28, ramp: ['#ffb02a', '#2b2222'],
     padColor: '#ff7a1a',
   },
+  desert: {
+    terrainFlat: 0xe6bd7e, terrainSteep: 0xb5633a, terrainFar: 0xdcaa6a, farLow: 0xc98d55, farHigh: 0xf2d39a,
+    curb: ['#c2452d', '#f6e7c8'], rail: 0x8a5a32, railTop: 0xe07a3a, pillar: 0xa8603a,
+    tunnel: 0xc8865c, tunnelDark: 0.34, lanternColor: 0xffc26a,
+    floor: 'water', waterColor: 0x2fb0a8, skirt: 0x9a6a40, ramp: ['#f6e7c8', '#c2452d'],
+    padColor: '#2ee6d6',
+  },
 };

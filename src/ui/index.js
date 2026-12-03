@@ -1,6 +1,6 @@
 // UI: router de pantallas (título → personaje → pista → carrera → resultados, tienda y ajustes;
 // multijugador: título → online → lobby → carrera → resultados → lobby).
-// Atajo de URL: ?track=pico|selva|canon&char=tuko[&autopilot=1] salta los menús y entra a la carrera.
+// Atajo de URL: ?track=pico|selva|canon|dunas&char=tuko[&autopilot=1] salta los menús y entra a la carrera.
 // ?room=CODE abre la pantalla online con el código puesto; ?net=local usa BroadcastChannel en vez de MQTT.
 import { h } from './dom.js';
 import { injectStyles } from './styles.js';

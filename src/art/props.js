@@ -5,24 +5,25 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { Builder, meshesFrom, jitter, rng, shade, getGlowTexture } from './builder.js';
 
-const THEME_KEYS = ['snow', 'jungle', 'volcano'];
+const THEME_KEYS = ['snow', 'jungle', 'volcano', 'desert'];
 
 // Paletas por tema
 const PAL = {
   snow: { rock: 0x8d9bb0, rockDark: 0x66758c, top: 0xf4f8ff, leaf: 0x2f6b4f, leaf2: 0x3f8a63, trunk: 0x6b4a32, stone: 0xa7b2c2, accent: 0x4cc9f0, crystal: 0x9be7ff, ground: 0xe8f0fa },
   jungle: { rock: 0x7d8a72, rockDark: 0x5b6652, top: 0x6bbf59, leaf: 0x2e8b3e, leaf2: 0x55b13f, trunk: 0x7a5232, stone: 0xb5a98a, accent: 0xff5d8f, crystal: 0xd16bff, ground: 0x6fa84a },
+  desert: { rock: 0xc47a4a, rockDark: 0x8a4a2e, top: 0xe8c48a, leaf: 0x4f8a36, leaf2: 0x76a043, trunk: 0x8a6a42, stone: 0xd8b07a, accent: 0x2ec4b6, crystal: 0x7fe0d8, ground: 0xe3b877 },
   volcano: { rock: 0x7a4a3c, rockDark: 0x4a2c26, top: 0x2b1a17, leaf: 0x7a5a2a, leaf2: 0xa8763a, trunk: 0x3a2a24, stone: 0x86584a, accent: 0xff7b2e, crystal: 0xff4d2e, ground: 0x5a3328 },
 };
 
 // Cuántas variantes se generan por kind (las orgánicas tienen varias formas)
-const VARIANTS = { tree: 3, rock: 3, bigRock: 2, bush: 2, crystal: 2, flower: 2, mushroom: 2, cactus: 2 };
+const VARIANTS = { tree: 3, rock: 3, bigRock: 2, bush: 2, crystal: 2, flower: 2, mushroom: 2, cactus: 2, hoodoo: 2 };
 // Kinds que reciben rotación y escala aleatorias por defecto
-const ORGANIC = new Set(['tree', 'rock', 'bigRock', 'bush', 'crystal', 'flower', 'mushroom', 'cactus', 'geyser']);
+const ORGANIC = new Set(['tree', 'rock', 'bigRock', 'bush', 'crystal', 'flower', 'mushroom', 'cactus', 'geyser', 'hoodoo']);
 // Radio aproximado de colisión/ocupación (m) y altura, útil para pistas/físicas
 const INFO = {
   tree: [1.0, 12], rock: [1.4, 1.8], bigRock: [4.5, 7], crystal: [1.2, 3.5], bush: [1.4, 1.6], flower: [0.6, 1.2],
   ruin: [1.3, 7], sign: [0.4, 3.2], flag: [0.3, 6], lantern: [0.3, 3.2], geyser: [2.2, 5], snowman: [1.0, 2.6],
-  mushroom: [1.2, 3.5], cactus: [0.8, 4.5], arch: [10.5, 10],
+  mushroom: [1.2, 3.5], cactus: [0.8, 4.5], arch: [10.5, 10], hoodoo: [2.4, 13],
 };
 
 const cache = new Map();
@@ -32,7 +33,7 @@ const rbox = (w, h, d, r) => (r <= 0.06 ? new THREE.BoxGeometry(w, h, d) : new R
  * Prop decorativo. El origen está en el suelo. Para `sign`, el cartel mira hacia +Z y la flecha apunta a +X
  * (usar scale.x = -1 para invertirla). `arch` es un arco de ~20 m centrado en x = 0 que se cruza en Z.
  * @param {string} kind  uno de PROP_KINDS (desconocido => roca)
- * @param {string} theme 'snow'|'jungle'|'volcano'
+ * @param {string} theme 'snow'|'jungle'|'volcano'|'desert'
  * @param {{light?:boolean, variant?:number, random?:boolean, seed?:number}} [opts]
  *   light: agrega una PointLight a `lantern` (por defecto false; úsalo con moderación)
  *   random: rotación/escala aleatoria en props orgánicos (por defecto true)
@@ -80,6 +81,7 @@ const BUILDERS = {
   tree(b, th, P, r, v) {
     if (th === 'snow') pine(b, P, r, v);
     else if (th === 'jungle') (v === 1 ? ceiba(b, P, r) : palm(b, P, r, v));
+    else if (th === 'desert') palm(b, P, r, v);
     else deadTree(b, P, r, v);
   },
 
@@ -122,8 +124,8 @@ const BUILDERS = {
       const s = (i === 0 ? 0.95 : 0.55 + r() * 0.3) * (th === 'volcano' ? 0.8 : 1);
       const geo = new THREE.IcosahedronGeometry(1, 0);
       jitter(geo, 0.25, i + v * 13);
-      const c = i % 2 ? P.leaf2 : P.leaf;
-      const y = s * 0.75 + (i === 0 ? 0.25 : 0);
+      const c = th === 'desert' ? (i % 2 ? 0x9a8f4e : 0x7d7a3e) : i % 2 ? P.leaf2 : P.leaf;
+      const y = s * 0.75 + (i === 0 ? 0.25 : 0) * (th === 'desert' ? 0.5 : 1);
       if (th === 'snow') {
         b.add(geo, (x, yy) => (yy > y + s * 0.25 ? P.top : c), { p: [Math.cos(a) * d, y, Math.sin(a) * d], s: [s, s * 0.85, s], mat: 'flat' });
       } else {
@@ -136,16 +138,17 @@ const BUILDERS = {
         b.add(new THREE.SphereGeometry(0.09, 6, 4), 0xe63946, { p: [Math.cos(a) * 0.9, 0.9 + r() * 0.6, Math.sin(a) * 0.9] });
       }
     }
-    if (th === 'volcano') {
+    if (th === 'volcano' || th === 'desert') {
       for (let i = 0; i < 6; i++) {
         const a = r() * Math.PI * 2;
-        b.limb([0, 0.4, 0], [Math.cos(a) * 1.2, 1.4 + r() * 0.6, Math.sin(a) * 1.2], 0.04, 0x2e211d, { cyl: true, seg: 4 });
+        b.limb([0, 0.4, 0], [Math.cos(a) * 1.2, 1.4 + r() * 0.6, Math.sin(a) * 1.2], 0.04, th === 'desert' ? 0x8a6a42 : 0x2e211d, { cyl: true, seg: 4 });
       }
     }
   },
 
   flower(b, th, P, r, v) {
-    const petal = th === 'snow' ? (v ? 0x9bd0ff : 0xc8b6ff) : th === 'jungle' ? (v ? 0xff5d8f : 0xffb703) : (v ? 0xff7b2e : 0xffd166);
+    const petal = th === 'snow' ? (v ? 0x9bd0ff : 0xc8b6ff) : th === 'jungle' ? (v ? 0xff5d8f : 0xffb703)
+      : th === 'desert' ? (v ? 0xe0479e : 0xffc93c) : (v ? 0xff7b2e : 0xffd166);
     const center = th === 'volcano' ? 0xff3d1f : 0xfff3b0;
     const stems = v === 0 ? 1 : 3;
     for (let s = 0; s < stems; s++) {
@@ -192,6 +195,10 @@ const BUILDERS = {
       b.add(new THREE.SphereGeometry(0.75, 7, 5), 0x4caf50, { p: [-1.6, 7.2, 0], s: [1.1, 0.4, 1.1], mat: 'flat' });
       for (let i = 0; i < 3; i++) b.limb([-1.6 + (i - 1) * 0.35, 7.0, 0.5], [-1.5 + (i - 1) * 0.45, 3 + i * 0.8, 0.55], 0.05, 0x3f8a3f, { cyl: true, seg: 4 });
       b.add(new THREE.SphereGeometry(0.6, 7, 5), 0x55b13f, { p: [1.6, 4.4, 0], s: [1.2, 0.45, 1.2], mat: 'flat' });
+    } else if (th === 'desert') {
+      // arena acumulada contra la base
+      b.add(new THREE.SphereGeometry(1.4, 9, 5, 0, Math.PI * 2, 0, Math.PI / 2), P.ground, { p: [-1.4, 0, 0.3], s: [1.3, 0.45, 1], mat: 'flat' });
+      b.add(new THREE.SphereGeometry(1.1, 9, 5, 0, Math.PI * 2, 0, Math.PI / 2), P.ground, { p: [1.8, 0, 1.2], s: [1.4, 0.35, 1.1], mat: 'flat' });
     } else if (th === 'snow') {
       b.add(new THREE.SphereGeometry(0.72, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2), P.top, { p: [-1.6, 7.08, 0], s: [1.05, 0.4, 1.05], mat: 'flat' });
       b.add(new THREE.SphereGeometry(0.55, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2), P.top, { p: [1.6, 4.86, 0], s: [1, 0.45, 1], mat: 'flat' });
@@ -218,7 +225,7 @@ const BUILDERS = {
   },
 
   flag(b, th, P) {
-    const cloth = th === 'snow' ? [0xe63946, 0xffffff] : th === 'jungle' ? [0xffb703, 0xff5d8f] : [0xffd166, 0x22242e];
+    const cloth = th === 'snow' ? [0xe63946, 0xffffff] : th === 'jungle' ? [0xffb703, 0xff5d8f] : th === 'desert' ? [0x2ec4b6, 0xf6e7c8] : [0xffd166, 0x22242e];
     b.add(new THREE.CylinderGeometry(0.07, 0.09, 6, 8), 0xd9dde6, { p: [0, 3, 0], mat: 'metal' });
     b.add(new THREE.SphereGeometry(0.14, 10, 8), 0xffd23f, { p: [0, 6.05, 0], mat: 'gloss' });
     // banderín triangular ondulado
@@ -236,7 +243,7 @@ const BUILDERS = {
 
   lantern(b, th, P) {
     const metal = 0x3a3f4f;
-    const glow = th === 'snow' ? 0x9be7ff : th === 'jungle' ? 0xffd27a : 0xff9a3d;
+    const glow = th === 'snow' ? 0x9be7ff : th === 'jungle' ? 0xffd27a : th === 'desert' ? 0xffd08a : 0xff9a3d;
     b.add(new THREE.CylinderGeometry(0.08, 0.12, 3.0, 6), th === 'jungle' ? 0x7a5232 : metal, { p: [0, 1.5, 0], mat: 'flat' });
     b.add(new THREE.BoxGeometry(0.9, 0.08, 0.08), metal, { p: [0.4, 2.95, 0], mat: 'flat' });
     b.add(new THREE.CylinderGeometry(0.015, 0.015, 0.25, 4), metal, { p: [0.75, 2.8, 0] });
@@ -344,7 +351,7 @@ const BUILDERS = {
   },
 
   cactus(b, th, P, r, v) {
-    const green = th === 'snow' ? 0x5f8f86 : th === 'jungle' ? 0x3f9b4b : 0x4b5a35;
+    const green = th === 'snow' ? 0x5f8f86 : th === 'jungle' ? 0x3f9b4b : th === 'desert' ? 0x4f8a4a : 0x4b5a35;
     const h = 3.6 + v * 0.8;
     const arm = (sx, y, len, up) => {
       b.add(new THREE.CapsuleGeometry(0.28, len, 2, 6), green, { p: [sx * (0.38 + len / 2), y, 0], r: [0, 0, Math.PI / 2], mat: 'flat' });
@@ -360,12 +367,34 @@ const BUILDERS = {
     arm(1, h * 0.45, 0.5, 1.0 + r() * 0.5);
     if (v === 1) arm(-1, h * 0.6, 0.4, 0.8);
     if (th === 'snow') b.add(new THREE.SphereGeometry(0.46, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2), 0xf8fbff, { p: [0, h + 0.62, 0], s: [1, 0.5, 1], mat: 'flat' });
-    else b.add(new THREE.SphereGeometry(0.2, 8, 6), th === 'jungle' ? 0xff5d8f : 0xff7b2e, { p: [0, h + 0.75, 0], s: [1, 0.6, 1], mat: th === 'volcano' ? 'glow' : 'smooth' });
+    else b.add(new THREE.SphereGeometry(0.2, 8, 6), th === 'jungle' ? 0xff5d8f : th === 'desert' ? 0xe0479e : 0xff7b2e, { p: [0, h + 0.75, 0], s: [1, 0.6, 1], mat: th === 'volcano' ? 'glow' : 'smooth' });
+  },
+
+  // Chimenea de arenisca: columna con vetas horizontales y una roca plana de sombrero
+  hoodoo(b, th, P, r, v) {
+    const h = 8 + v * 3 + r() * 2;
+    const bands = 6 + v;
+    const cols = [P.rock, shade(P.rock, 0.12), P.rockDark, shade(P.rock, 0.05)];
+    for (let i = 0; i < bands; i++) {
+      const t0 = i / bands, t1 = (i + 1) / bands;
+      const w0 = 1.9 - t0 * 1.0 + Math.sin(i * 2.3 + v) * 0.18, w1 = 1.9 - t1 * 1.0 + Math.sin((i + 1) * 2.3 + v) * 0.18;
+      const geo = new THREE.CylinderGeometry(w1, w0, h / bands, 8, 1);
+      jitter(geo, 0.12, i * 5 + v);
+      b.add(geo, cols[i % 4], { p: [0, (t0 + t1) / 2 * h, 0], r: [0, i * 0.7, 0], mat: 'flat' });
+    }
+    const cap = new THREE.DodecahedronGeometry(1, 0);
+    jitter(cap, 0.2, 7 + v);
+    b.add(cap, P.rockDark, { p: [0.15, h + 0.35, 0], s: [1.7, 0.6, 1.5], r: [0, r() * 3, 0.08], mat: 'flat' });
+    // escombros al pie
+    for (let i = 0; i < 4; i++) {
+      const a = r() * Math.PI * 2;
+      b.add(new THREE.DodecahedronGeometry(0.35 + r() * 0.35, 0), shade(P.rock, -0.06), { p: [Math.cos(a) * 2.3, 0.2, Math.sin(a) * 2.3], mat: 'flat' });
+    }
   },
 
   arch(b, th, P) {
-    const pillar = th === 'snow' ? 0x4f7cac : th === 'jungle' ? 0x8a6a45 : 0x4a2e28;
-    const trim = th === 'snow' ? 0xe63946 : th === 'jungle' ? 0xffb703 : 0xff7b2e;
+    const pillar = th === 'snow' ? 0x4f7cac : th === 'jungle' ? 0x8a6a45 : th === 'desert' ? 0xb5633a : 0x4a2e28;
+    const trim = th === 'snow' ? 0xe63946 : th === 'jungle' ? 0xffb703 : th === 'desert' ? 0x2ec4b6 : 0xff7b2e;
     const W = 20;
     const H = 8.5;
     for (const sx of [-1, 1]) {
@@ -415,6 +444,7 @@ function rockBlob(b, P, r, size, th, x, y, z, seed, squash = 0.75) {
     if (th === 'snow' && rel > 0.5) return top;
     if (th === 'jungle' && rel > 0.6) return 0x6b9a4a;
     if (th === 'volcano' && rel < -0.3) return P.rockDark;
+    if (th === 'desert') return [col, shade(col, 0.1), P.rockDark, shade(col, -0.04)][Math.floor((rel + 2) * 3.2) % 4]; // vetas de arenisca
     return rel < 0 ? shade(col, -0.05) : col;
   }, { p: [x, y + size * squash * 0.55, z], s: [size * (0.9 + r() * 0.3), size * squash, size * (0.9 + r() * 0.3)], r: [0, r() * 6, 0], mat: 'flat' });
 }
@@ -523,7 +553,7 @@ function glowSpriteMat(color) {
 }
 
 function addLanternGlow(g, th, withLight) {
-  const color = th === 'snow' ? 0x7fdcff : th === 'jungle' ? 0xffc46b : 0xff8a3d;
+  const color = th === 'snow' ? 0x7fdcff : th === 'jungle' ? 0xffc46b : th === 'desert' ? 0xffc26a : 0xff8a3d;
   const halo = new THREE.Sprite(glowSpriteMat(color));
   halo.position.set(0.75, 2.4, 0);
   halo.scale.setScalar(1.8);

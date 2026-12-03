@@ -22,6 +22,12 @@ export const THEMES = {
     hemiSky: 0xffc7a3, hemiGround: 0x6a3226, hemiIntensity: 1.6,
     mountainNear: 0x3b2220, mountainFar: 0x7a3a2c, peak: 0x2a1614, clouds: 0x5a3a3a,
   },
+  desert: {
+    skyTop: 0x2f86d8, skyHorizon: 0xf3dcb0, skyBottom: 0xeed39e, fog: 0xefd6a6, fogNear: 60, fogFar: 470,
+    sunDir: [0.35, 0.78, -0.5], sunColor: 0xfff0cc, sunGlow: 0xfff0b8, sunIntensity: 3.0,
+    hemiSky: 0xfff1d8, hemiGround: 0xb57a48, hemiIntensity: 1.2,
+    mountainNear: 0xbf6a3e, mountainFar: 0xd99c6c, peak: 0xe8b080, clouds: 0xffffff,
+  },
 };
 
 const SHADOW_SIZE = 70;    // lado del frustum de sombras (m)
@@ -175,6 +181,12 @@ function mountainRing(theme, T, radius, count, color, hMin, hMax, seed) {
     let geo;
     if (theme === 'jungle') {
       geo = new THREE.SphereGeometry(1, 7, 5, 0, Math.PI * 2, 0, Math.PI / 2);
+    } else if (theme === 'desert') {
+      // mesas: cima plana, paredes casi verticales; algunas son agujas más delgadas
+      const spire = i % 5 === 2;
+      geo = new THREE.CylinderGeometry(spire ? 0.35 : 0.72, 1, 1, 7 + Math.floor(r() * 3), 4);
+      geo.translate(0, 0.5, 0);
+      if (!spire) geo.scale(1.7, 0.55, 1.7);
     } else {
       geo = new THREE.ConeGeometry(1, 1, 6 + Math.floor(r() * 3), 3);
       geo.translate(0, 0.5, 0);
@@ -186,6 +198,7 @@ function mountainRing(theme, T, radius, count, color, hMin, hMax, seed) {
       let c = new THREE.Color(color).lerp(base, 0.35 * (1 - t));
       if (theme === 'snow' && t > 0.7) c = new THREE.Color(T.peak).lerp(new THREE.Color(T.skyHorizon), 0.15);
       if (isVolcanoPeak && t > 0.8) c = new THREE.Color(0xff5a1f);
+      if (theme === 'desert' && Math.floor(py / h * 9) % 3 === 1) c.lerp(new THREE.Color(T.peak), 0.45); // vetas
       return c.getHex();
     };
     if (isVolcanoPeak) {
@@ -219,7 +232,7 @@ function farMaterial() {
 function cloudRing(theme, T) {
   const r = rng(99);
   const b = new Builder();
-  const n = theme === 'volcano' ? 10 : 16;
+  const n = theme === 'volcano' ? 10 : theme === 'desert' ? 6 : 16;
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2 + r() * 0.3;
     const rad = 620 + r() * 160;
@@ -254,6 +267,10 @@ const WEATHER = {
   volcano: [
     { count: 600, box: [80, 45, 80], vel: [0.4, 2.4, 0.2], size: 0.2, color: 0xff7b2e, color2: 0xffd166, sway: 1.2, shape: 2, opacity: 1, additive: true },
     { count: 900, box: [90, 50, 90], vel: [0.8, -1.2, 0.4], size: 0.2, color: 0x6b5a55, color2: 0xa89890, sway: 0.9, shape: 0, opacity: 0.75 },
+  ],
+  desert: [
+    // arena que vuela a ras del suelo con el viento
+    { count: 900, box: [90, 14, 90], vel: [4.5, -0.3, 1.6], size: 0.13, color: 0xe9cb92, color2: 0xc4935a, sway: 0.7, shape: 0, opacity: 0.7, yOffset: -5 },
   ],
 };
 
