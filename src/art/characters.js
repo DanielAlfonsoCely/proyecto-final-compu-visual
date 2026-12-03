@@ -16,7 +16,7 @@ import { CHARACTER_DEFS_ADULT } from './charsAdult.js';
 export { DRIVER_ORIGIN };
 
 // =================================================================================
-export const CHARACTER_DEFS = {
+const CHARACTER_DEFS_OLD = {
   // ------------------------------------------------------------- Nilo, rana saltarina
   nilo: {
     accent: 0x3a86ff,
@@ -124,5 +124,12 @@ export const CHARACTER_DEFS = {
   },
   ...CHARACTER_DEFS_A,
   ...CHARACTER_DEFS_B,
-  ...CHARACTER_DEFS_ADULT,
 };
+
+// La versión esculpida (charsAdult.js) reemplaza cuerpo y cabeza; del def viejo se conservan
+// los extras del kart (accent, hub, kart) que la nueva no define.
+export const CHARACTER_DEFS = { ...CHARACTER_DEFS_OLD };
+for (const [id, def] of Object.entries(CHARACTER_DEFS_ADULT)) {
+  const old = CHARACTER_DEFS_OLD[id] ?? {};
+  CHARACTER_DEFS[id] = { accent: old.accent, hub: old.hub, kart: old.kart, ...def };
+}

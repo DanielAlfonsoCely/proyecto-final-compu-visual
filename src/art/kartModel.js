@@ -23,10 +23,11 @@ function characterGeometries(ch) {
     def,
     body: make((b) => { buildChassis(b, ch.kartColor, def.accent); def.kart(b, ch); }),
     steer: make((b) => buildSteeringWheel(b)),
-    torso: make((b) => def.torso?.(b, ch.furColor)),
-    head: make((b) => { def.head?.(b, ch.furColor); def.browsFn?.(b); }),
+    // un piloto esculpido no usa piezas sueltas: torso, cabeza y cola salen de def.sculpt
+    torso: def.sculpt ? null : make((b) => def.torso?.(b, ch.furColor)),
+    head: def.sculpt ? null : make((b) => { def.head?.(b, ch.furColor); def.browsFn?.(b); }),
     eyes: make((b) => def.eyes(b)),
-    tail: make((b) => def.tail?.(b, ch.furColor)),
+    tail: def.sculpt ? null : make((b) => def.tail?.(b, ch.furColor)),
     wheelF: wheelGeometries(KART.frontWheel.r, KART.frontWheel.w, def.hub),
     wheelR: wheelGeometries(KART.rearWheel.r, KART.rearWheel.w, def.hub),
   };

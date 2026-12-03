@@ -6,7 +6,7 @@ import { DecalGeometry } from 'three/examples/jsm/geometries/DecalGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const CELL = 256;
-const GRID = 4; // atlas de 4x4 celdas de 256 px
+const GRID = 5; // atlas de 5x5 celdas de 256 px
 const INK = '#14171f';
 
 // ---------- diseños (cada uno dibuja en una celda de 256x256 con origen arriba a la izquierda) ----------
@@ -139,6 +139,92 @@ const DESIGNS = {
     ctx.beginPath(); ctx.rect(30, 206, 196, 42); ctx.fillStyle = '#1c1c22'; ctx.fill(); stroke(ctx, 6);
     ctx.fillStyle = '#f1ead8'; ctx.font = 'bold 32px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText('RALLY', 128, 228);
+  },
+  // Nilo: carpa koi entre olas (espalda)
+  koi(ctx) {
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath();
+      for (let x = 10; x <= 246; x += 6) ctx.lineTo(x, 200 + i * 18 + Math.sin(x / 18 + i) * 8);
+      ctx.strokeStyle = '#2d5d8a'; ctx.lineWidth = 9; ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.moveTo(60, 150); ctx.bezierCurveTo(70, 70, 170, 40, 200, 90); ctx.bezierCurveTo(190, 140, 120, 180, 60, 150); ctx.closePath();
+    ctx.fillStyle = '#e8743a'; ctx.fill(); stroke(ctx, 8);
+    ctx.beginPath(); ctx.moveTo(62, 150); ctx.lineTo(18, 120); ctx.lineTo(26, 190); ctx.closePath(); ctx.fillStyle = '#e8743a'; ctx.fill(); stroke(ctx, 7);
+    for (const [x, y] of [[110, 100], [140, 90], [125, 125], [160, 115]]) { ctx.beginPath(); ctx.arc(x, y, 9, 0, Math.PI * 2); ctx.fillStyle = '#f3e7d0'; ctx.fill(); }
+    ctx.beginPath(); ctx.arc(182, 88, 6, 0, Math.PI * 2); ctx.fillStyle = INK; ctx.fill();
+  },
+  // Kiko: conteo de días a la cárcel (antebrazo)
+  conteo(ctx) {
+    ctx.strokeStyle = 'rgba(28,32,44,0.92)'; ctx.lineWidth = 11; ctx.lineCap = 'round';
+    for (let g = 0; g < 3; g++) {
+      const ox = 22 + g * 78;
+      for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.moveTo(ox + i * 14, 70); ctx.lineTo(ox + i * 14 + 4, 186); ctx.stroke(); }
+      if (g < 2) { ctx.beginPath(); ctx.moveTo(ox - 8, 160); ctx.lineTo(ox + 58, 92); ctx.stroke(); }
+    }
+  },
+  // Pipo: ancla con brújula, estilo marinero
+  ancla(ctx) {
+    ctx.beginPath(); ctx.arc(128, 70, 46, 0, Math.PI * 2); ctx.fillStyle = '#f1e7cf'; ctx.fill(); stroke(ctx, 8);
+    ctx.beginPath(); ctx.moveTo(128, 30); ctx.lineTo(140, 70); ctx.lineTo(128, 110); ctx.lineTo(116, 70); ctx.closePath(); ctx.fillStyle = '#b8332b'; ctx.fill(); stroke(ctx, 5);
+    ctx.fillStyle = '#2d4f7a';
+    ctx.fillRect(118, 112, 20, 110); ctx.lineWidth = 7; ctx.strokeStyle = INK; ctx.strokeRect(118, 112, 20, 110);
+    ctx.fillRect(84, 128, 88, 16); ctx.strokeRect(84, 128, 88, 16);
+    ctx.beginPath(); ctx.moveTo(40, 170); ctx.quadraticCurveTo(60, 246, 128, 236); ctx.quadraticCurveTo(196, 246, 216, 170);
+    ctx.lineWidth = 20; ctx.strokeStyle = INK; ctx.stroke(); ctx.lineWidth = 11; ctx.strokeStyle = '#2d4f7a'; ctx.stroke();
+  },
+  // Lila: zanahoria old school con cinta TURBO
+  zanahoria(ctx) {
+    ctx.beginPath(); ctx.moveTo(84, 60); ctx.quadraticCurveTo(128, 40, 172, 60); ctx.lineTo(132, 236); ctx.quadraticCurveTo(128, 244, 124, 236); ctx.closePath();
+    ctx.fillStyle = '#e8762a'; ctx.fill(); stroke(ctx, 9);
+    for (const a of [-0.5, 0, 0.5]) { ctx.save(); ctx.translate(128, 54); ctx.rotate(a); ctx.beginPath(); ctx.ellipse(0, -26, 12, 30, 0, 0, Math.PI * 2); ctx.fillStyle = '#3f8a4a'; ctx.fill(); stroke(ctx, 6); ctx.restore(); }
+    ctx.beginPath(); ctx.rect(26, 120, 204, 40); ctx.fillStyle = '#2b2f45'; ctx.fill(); stroke(ctx, 7);
+    ctx.fillStyle = '#f1e7cf'; ctx.font = 'bold 30px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('TURBO', 128, 141);
+  },
+  // Toto: insignia militar desvanecida (alfa bajo: tatuaje viejo)
+  insignia(ctx) {
+    ctx.globalAlpha = 0.6;
+    ctx.beginPath(); ctx.moveTo(128, 20); ctx.lineTo(226, 70); ctx.lineTo(226, 150); ctx.lineTo(128, 236); ctx.lineTo(30, 150); ctx.lineTo(30, 70); ctx.closePath();
+    ctx.fillStyle = '#5a6b4a'; ctx.fill(); stroke(ctx, 9);
+    ctx.strokeStyle = '#1c2a3a'; ctx.lineWidth = 14;
+    for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(62, 110 + i * 34); ctx.lineTo(128, 80 + i * 34); ctx.lineTo(194, 110 + i * 34); ctx.stroke(); }
+    ctx.globalAlpha = 1;
+  },
+  // Rufo: signo de pesos y un dado en los nudillos
+  dolarDados(ctx) {
+    ctx.fillStyle = 'rgba(24,30,46,0.92)'; ctx.font = 'bold 170px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('$', 70, 132);
+    ctx.save(); ctx.translate(182, 128); ctx.rotate(0.25);
+    ctx.lineWidth = 9; ctx.strokeStyle = 'rgba(24,30,46,0.92)'; ctx.strokeRect(-48, -48, 96, 96);
+    for (const [x, y] of [[-24, -24], [24, 24], [0, 0], [24, -24], [-24, 24]]) { ctx.beginPath(); ctx.arc(x, y, 9, 0, Math.PI * 2); ctx.fill(); }
+    ctx.restore();
+  },
+  // Zuri: quemadura de rayo (figura de Lichtenberg), ramas que se abren al azar
+  lichtenberg(ctx) {
+    let seed = 7;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed % 1000) / 1000; };
+    const branch = (x, y, a, w, depth) => {
+      if (depth <= 0 || w < 1) return;
+      const len = 18 + rnd() * 22;
+      const nx = x + Math.cos(a) * len, ny = y + Math.sin(a) * len;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(nx, ny);
+      ctx.strokeStyle = 'rgba(120,40,40,0.55)'; ctx.lineWidth = w + 4; ctx.stroke();
+      ctx.strokeStyle = 'rgba(232,170,150,0.95)'; ctx.lineWidth = w; ctx.stroke();
+      branch(nx, ny, a + (rnd() - 0.5) * 0.7, w * 0.88, depth - 1);
+      if (rnd() < 0.45) branch(nx, ny, a + (rnd() < 0.5 ? -1 : 1) * (0.5 + rnd() * 0.5), w * 0.6, depth - 2);
+    };
+    ctx.lineCap = 'round';
+    for (const a of [-1.9, -1.4, -1.0, -2.3]) branch(128, 236, a, 12, 9);
+  },
+  // Misu: daga pequeña (cuello)
+  daga(ctx) {
+    ctx.save(); ctx.translate(128, 128); ctx.rotate(0.5);
+    ctx.beginPath(); ctx.moveTo(0, -116); ctx.lineTo(18, -20); ctx.lineTo(-18, -20); ctx.closePath(); ctx.fillStyle = '#c9ced6'; ctx.fill(); stroke(ctx, 8);
+    ctx.fillStyle = '#7a2a3a'; ctx.fillRect(-46, -22, 92, 18); ctx.lineWidth = 7; ctx.strokeStyle = INK; ctx.strokeRect(-46, -22, 92, 18);
+    ctx.fillStyle = '#3a2418'; ctx.fillRect(-10, -4, 20, 70); ctx.strokeRect(-10, -4, 20, 70);
+    ctx.beginPath(); ctx.arc(0, 78, 14, 0, Math.PI * 2); ctx.fillStyle = '#7a2a3a'; ctx.fill(); stroke(ctx, 6);
+    ctx.restore();
   },
 };
 const ORDER = Object.keys(DESIGNS);
