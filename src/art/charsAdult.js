@@ -863,4 +863,101 @@ export const CHARACTER_DEFS_ADULT = {
       ],
     },
   },
+
+  // ------------------------------------------------------------- Gaspar, guía de alta montaña
+  // Cabra montés veterana: cuernos anillados (el izquierdo despuntado por una caída), pupila horizontal,
+  // perilla canosa, poncho de lana con arnés de escalada y la cumbre que coronó tatuada en el antebrazo.
+  gaspar: {
+    accent: 0xf4a261,
+    hub: 0xf4a261,
+    headPos: [0, 1.02, -0.03],
+    eyesPos: [0, 0.06, -0.3],
+    tailPos: [0, 0.12, 0.36],
+    sculpt(S, furIn) {
+      const fur = desat(furIn, 0.25, -0.06), pale = shade(fur, 0.12), dark = shade(fur, -0.16), muzzle = desat(0xd8cbb4, 0.2, -0.04);
+      const horn = 0x6e6250, hornRing = 0x564b3d, poncho = 0x7a3b2e, strap = 0x2b2622, steel = 0xb9c0c8, glove = 0x3a3430;
+      const H = this.headPos, hp = headSpace(H);
+      // tronco con poncho de lana (cuadros) y cuello con melena
+      torsoBase(S, { color: poncho, mat: 1, r: [0.44, 0.43, 0.38], neck: fur, neckR: 0.15 });
+      S.ellipsoid([0, 0.66, 0.03], [0.3, 0.1, 0.26], { color: dark, k: 0.08 });
+      // arnés: dos tirantes cruzados y un mosquetón en el pecho
+      for (const sx of [-1, 1]) {
+        S.paint((x, y, z) => Math.max(strip([[sx * 0.2, 0.62, -0.1], [-sx * 0.1, 0.15, -0.38]], 0.035)(x, y, z), torsoShell([0.44, 0.43, 0.38], 1.07)(x, y, z)), { color: strap, mat: 2, soft: 0.006 });
+      }
+      S.torus([0.02, 0.33, -0.4], 0.05, 0.014, { color: steel, mat: 3, k: 0.004, q: rot(Math.PI / 2, 0, 0.3) });
+      // cabeza (hueso 1): cráneo, hocico largo hacia abajo, nariz oscura y fosas
+      S.ellipsoid(hp(0, 0.02, 0), [0.36, 0.38, 0.4], { color: fur, bone: 1, k: 0.1 });
+      S.limb(hp(0, -0.02, -0.22), hp(0, -0.2, -0.56), 0.2, 0.13, { color: fur, bone: 1, k: 0.08 });
+      S.paint((x, y, z) => Math.max(ball(hp(0, -0.22, -0.58), 0.13)(x, y, z), H[2] - 0.63 - z), { color: muzzle, soft: 0.02 }); // sin tapar la nariz
+      S.ellipsoid(hp(0, -0.17, -0.67), [0.09, 0.05, 0.05], { color: 0x2a2624, mat: 3, bone: 1, k: 0.03 });
+      for (const sx of [-1, 1]) S.carve('sphere', [hp(sx * 0.04, -0.17, -0.71), 0.022], { bone: 1, k: 0.008 });
+      // cuencas a los lados (ojos de presa) y arco de las cejas
+      for (const sx of [-1, 1]) {
+        S.carve('sphere', [hp(sx * 0.2, 0.06, -0.3), 0.09], { bone: 1, k: 0.03 });
+        S.limb(hp(sx * 0.1, 0.17, -0.33), hp(sx * 0.29, 0.17, -0.22), 0.04, 0.03, { color: dark, bone: 1, k: 0.03 });
+      }
+      // orejas horizontales
+      for (const sx of [-1, 1]) {
+        S.limb(hp(sx * 0.3, 0.12, 0.02), hp(sx * 0.55, 0.06, -0.04), 0.07, 0.035, { color: fur, bone: 1, k: 0.04 });
+        const a = hp(sx * 0.32, 0.12, 0.0), b = hp(sx * 0.53, 0.06, -0.06);
+        S.paint((x, y, z) => Math.max(strip([a, b], 0.035)(x, y, z), z - (a[2] - 0.03)), { color: dark, soft: 0.01 });
+      }
+      // cuernos anillados hacia atrás; el izquierdo despuntado
+      const up = new THREE.Vector3(0, 1, 0), tan = new THREE.Vector3();
+      for (const sx of [-1, 1]) {
+        const pts = [[0.12, 0.26, -0.12], [0.17, 0.52, -0.06], [0.22, 0.68, 0.14], [0.27, 0.64, 0.42], [0.3, 0.42, 0.56]]
+          .map(([x, y, z]) => new THREE.Vector3(...hp(sx * x, y, z)));
+        const curve = new THREE.CatmullRomCurve3(pts);
+        const n = 10, end = sx < 0 ? 0.72 : 1;
+        for (let i = 0; i < n; i++) {
+          const t0 = (i / n) * end, t1 = ((i + 1) / n) * end;
+          const r0 = 0.085 - t0 * 0.06, r1 = 0.085 - t1 * 0.06;
+          S.limb(curve.getPoint(t0).toArray(), curve.getPoint(t1).toArray(), r0, r1, { color: horn, mat: 2, bone: 1, k: 0.02 });
+          if (i > 0) {
+            curve.getTangent(t0, tan);
+            S.torus(curve.getPoint(t0).toArray(), r0 * 0.92, 0.014, { color: hornRing, mat: 2, bone: 1, k: 0.01, q: new THREE.Quaternion().setFromUnitVectors(up, tan) });
+          }
+        }
+        if (sx < 0) S.carve('sphere', [curve.getPoint(end + 0.05).toArray(), 0.05], { bone: 1, k: 0.01 });
+      }
+      // perilla canosa
+      for (let i = 0; i < 5; i++) {
+        const x = (i - 2) * 0.03;
+        S.limb(hp(x, -0.3, -0.48), hp(x * 0.6, -0.56 + Math.abs(i - 2) * 0.04, -0.46), 0.05, 0.015, { color: pale, bone: 1, k: 0.04 });
+      }
+      // brazos con mangas del poncho arremangadas y guantes sin dedos
+      sculptArms(S, { color: poncho, r: [0.14, 0.12, 0.1, 0.085], hand(S2, hd, sx, wr) {
+        S2.sphere(wr, 0.09, { color: glove, mat: 2, k: 0.02 });
+        S2.ellipsoid(hd, [0.11, 0.09, 0.105], { color: glove, mat: 2, k: 0.035 });
+        for (let f = 0; f < 3; f++) {
+          const a = (f - 1) * 0.42;
+          S2.sphere([hd[0] + Math.sin(a) * 0.08, hd[1] + 0.07, hd[2] - Math.cos(a) * 0.06], 0.045, { color: dark, mat: 3, k: 0.02 });
+        }
+      } });
+      bareForearms(S, fur, 0.105);
+      // colita corta hacia arriba
+      sculptTail(S, this.tailPos, [[0, 0, 0], [0, 0.08, 0.06], [0, 0.18, 0.08]], (t) => 0.06 - t * 0.03, () => dark, { n: 3, k: 0.03 });
+    },
+    eyes(b) {
+      adultEyes(b, { spread: 0.2, r: 0.075, out: 0.5, flat: 0.6, lid: desat(0xb9a58a, 0.25, -0.1), iris: 0xc9922a, drop: [0.5, 0.42], bar: true, tilt: 0.18 });
+    },
+    tattoos: {
+      torso: [{ design: 'cumbre', ...RIGHT_FOREARM, size: [0.17, 0.17], depth: 0.12 }],
+      head: [
+        { design: 'cortada', p: [0.06, 0.98, -0.55], n: [0.2, 0.5, -1], size: [0.16, 0.16], depth: 0.12, rot: 0.7 },
+        { design: 'bocaSeria', p: [0, 0.77, -0.6], n: [0, -0.5, -1], size: [0.14, 0.06], depth: 0.1, rot: 0 },
+      ],
+    },
+    kart(b) {
+      // rollo de cuerda atrás, piolet cruzado y cencerro colgando adelante
+      for (let i = 0; i < 4; i++) {
+        b.add(new THREE.TorusGeometry(0.3, 0.045, 6, 18), i % 2 ? 0xd9a441 : 0xc0392b, { p: [0, 1.0 + i * 0.03, 1.15 + i * 0.01], r: [Math.PI / 2 - 0.15, 0, 0] });
+      }
+      b.limb([-0.5, 0.85, 1.35], [0.45, 1.45, 1.3], 0.03, 0x6b4423, { cyl: true });
+      b.add(rbox(0.34, 0.07, 0.05, 0.02), 0x9aa3ad, { p: [0.45, 1.47, 1.3], r: [0, 0, 0.55], mat: 'metal' });
+      b.add(cone(0.06, 0.12, 6), 0x9aa3ad, { p: [-0.52, 0.8, 1.35], r: [0, 0, 2.6], mat: 'metal' });
+      b.add(new THREE.CylinderGeometry(0.07, 0.11, 0.16, 10, 1, true), 0xc9a23a, { p: [0, 0.42, -1.48], mat: 'metal' });
+      b.add(sph(0.03, 6, 5), 0x3a3f4f, { p: [0, 0.32, -1.48] });
+    },
+  },
 };

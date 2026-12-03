@@ -8,12 +8,12 @@ const SCLERA = 0xece6d8;
 /**
  * Ojos pequeños con iris, párpado superior caído y párpado inferior que recorta el círculo.
  * lid: color de la piel · drop: [izq, der] cuánto cae el párpado (0 alerta, 1 casi cerrado)
- * slit: pupila rasgada vertical · tilt: el párpado baja hacia la nariz (ceño) · flat: aplana el
+ * slit: pupila rasgada vertical · bar: pupila horizontal (cabras) · tilt: el párpado baja hacia la nariz (ceño) · flat: aplana el
  * ojo en Z para que quede metido en la cara y no parezca una canica pegada.
  */
 export function adultEyes(b, {
   spread, r, y = 0, z = 0, out = 0.15, lid, iris = 0x6b4a1e, drop = [0.45, 0.45],
-  slit = false, tilt = 0.22, low = 32, flat = 0.6,
+  slit = false, bar = false, tilt = 0.22, low = 32, flat = 0.6,
 }) {
   for (const sx of [-1, 1]) {
     const ex = sx * spread;
@@ -26,7 +26,7 @@ export function adultEyes(b, {
     const ic = new THREE.Vector3(ex - sx * r * 0.05, y, z - r * flat * 0.92);
     b.add(sph(r * 0.6, 12, 9), iris, { p: ic.toArray(), q, s: [1, 1, 0.22] });
     const pc = ic.clone().add(new THREE.Vector3(0, 0, -r * 0.05));
-    b.add(sph(r * 0.3, 10, 8), INK, { p: pc.toArray(), q, s: slit ? [0.36, 1.2, 0.2] : [1, 1, 0.2] });
+    b.add(sph(r * 0.3, 10, 8), INK, { p: pc.toArray(), q, s: slit ? [0.36, 1.2, 0.2] : bar ? [1.5, 0.42, 0.2] : [1, 1, 0.2] });
     // brillo bajo el borde del párpado (si el ojo está casi cerrado no se ve)
     if (d < 0.8) b.add(sph(r * 0.09, 6, 5), 0xffffff, { p: [pc.x + r * 0.18, pc.y - r * 0.02, pc.z - r * 0.03], mat: 'glow' });
     // párpado superior: el borde cruza el ojo a una altura que baja con `drop` (grados sobre el horizonte)

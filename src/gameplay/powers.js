@@ -5,7 +5,7 @@ import { CHARACTERS, POWER_CHARGE_TIME } from '../core/data.js';
 import { dT } from './standings.js';
 
 const SISMO_R = 22, SMOKE_R = 6, SMOKE_LIFE = 4;
-const VENTISCA_AHEAD = 60, RAYO_AHEAD = 150, GARRA_AHEAD = 45;
+const VENTISCA_AHEAD = 60, RAYO_AHEAD = 150, GARRA_AHEAD = 45, CABEZAZO_AHEAD = 30;
 const CARROT_GAP = 0.6; // s entre los turbos de Zanahorias
 const _p = new THREE.Vector3();
 
@@ -94,6 +94,15 @@ export function createPowers(ctx) {
         victim.item = null;
       }
       k.applyBoost(1.1, 1.1);
+    } else if (id === 'cabezazo') {
+      const victim = localAhead(r, CABEZAZO_AHEAD)[0];
+      if (victim) {
+        if (victim.kart.spinOut(1.4)) game.events.emit(EVENTS.HIT, { kartId: victim.id, by: r.id });
+        particles.emit('hit', victim.kart.position, { scale: 1.4 });
+        if (victim.isPlayer) ctx.cam.shake(0.5);
+      }
+      if (r.isPlayer) ctx.cam.shake(0.3);
+      k.applyBoost(1.3, 1.0);
     }
     return true;
   };

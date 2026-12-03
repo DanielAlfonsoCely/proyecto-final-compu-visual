@@ -16,7 +16,7 @@ const SHOTS = {
   'char-tuko': '?view=char&id=tuko', 'char-mora': '?view=char&id=mora', 'char-chispa': '?view=char&id=chispa',
   'char-bruno': '?view=char&id=bruno', 'char-nilo': '?view=char&id=nilo', 'char-kiko': '?view=char&id=kiko',
   'char-pipo': '?view=char&id=pipo', 'char-lila': '?view=char&id=lila', 'char-toto': '?view=char&id=toto',
-  'char-rufo': '?view=char&id=rufo', 'char-zuri': '?view=char&id=zuri', 'char-misu': '?view=char&id=misu',
+  'char-rufo': '?view=char&id=rufo', 'char-zuri': '?view=char&id=zuri', 'char-misu': '?view=char&id=misu', 'char-gaspar': '?view=char&id=gaspar',
   'states': '?view=states',
   'props-snow': '?view=props&theme=snow', 'props-jungle': '?view=props&theme=jungle', 'props-volcano': '?view=props&theme=volcano',
   'particles': '?view=particles&theme=jungle',

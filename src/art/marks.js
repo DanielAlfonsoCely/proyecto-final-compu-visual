@@ -226,6 +226,18 @@ const DESIGNS = {
     ctx.beginPath(); ctx.arc(0, 78, 14, 0, Math.PI * 2); ctx.fillStyle = '#7a2a3a'; ctx.fill(); stroke(ctx, 6);
     ctx.restore();
   },
+  // Gaspar: cumbre con nieve, la cota que coronó y una línea de ruta
+  cumbre(ctx) {
+    ctx.beginPath(); ctx.arc(128, 116, 100, 0, Math.PI * 2); ctx.fillStyle = '#e9e1cc'; ctx.fill(); stroke(ctx, 8);
+    ctx.beginPath(); ctx.moveTo(36, 170); ctx.lineTo(104, 60); ctx.lineTo(136, 104); ctx.lineTo(160, 78); ctx.lineTo(220, 170); ctx.closePath();
+    ctx.fillStyle = '#4a5a6e'; ctx.fill(); stroke(ctx, 7);
+    ctx.beginPath(); ctx.moveTo(84, 92); ctx.lineTo(104, 60); ctx.lineTo(124, 88); ctx.lineTo(112, 84); ctx.lineTo(102, 96); ctx.lineTo(94, 86); ctx.closePath();
+    ctx.fillStyle = '#f7f4ec'; ctx.fill(); stroke(ctx, 4);
+    ctx.setLineDash([10, 9]); ctx.beginPath(); ctx.moveTo(60, 166); ctx.quadraticCurveTo(120, 140, 104, 64);
+    ctx.lineWidth = 5; ctx.strokeStyle = '#b8332b'; ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = INK; ctx.font = 'bold 40px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('4810', 128, 222);
+  },
 };
 const ORDER = Object.keys(DESIGNS);
 
