@@ -866,9 +866,9 @@ export const CHARACTER_DEFS_ADULT = {
     },
   },
 
-  // ------------------------------------------------------------- Gaspar, guía de alta montaña
-  // Cabra montés veterana: cuernos anillados (el izquierdo despuntado por una caída), pupila horizontal,
-  // perilla canosa, poncho de lana con arnés de escalada y la cumbre que coronó tatuada en el antebrazo.
+  // ------------------------------------------------------------- Cris Valencia, cabra montés (id 'gaspar')
+  // Cabra veterana: cuernos anillados (el izquierdo despuntado por una caída), pupila horizontal,
+  // perilla canosa, camiseta de fútbol a rayas azulgrana y la cumbre que coronó tatuada en el antebrazo.
   gaspar: {
     accent: 0xf4a261,
     hub: 0xf4a261,
@@ -877,16 +877,15 @@ export const CHARACTER_DEFS_ADULT = {
     tailPos: [0, 0.12, 0.36],
     sculpt(S, furIn) {
       const fur = desat(furIn, 0.25, -0.06), pale = shade(fur, 0.12), dark = shade(fur, -0.16), muzzle = desat(0xd8cbb4, 0.2, -0.04);
-      const horn = 0x6e6250, hornRing = 0x564b3d, poncho = 0x7a3b2e, strap = 0x2b2622, steel = 0xb9c0c8, glove = 0x3a3430;
+      const horn = 0x6e6250, hornRing = 0x564b3d, garnet = 0x8a1538, blue = 0x1d3f8f, trim = 0xe8b923, glove = 0x3a3430;
       const H = this.headPos, hp = headSpace(H);
-      // tronco con poncho de lana (cuadros) y cuello con melena
-      torsoBase(S, { color: poncho, mat: 1, r: [0.44, 0.43, 0.38], neck: fur, neckR: 0.15 });
+      // tronco con camiseta de fútbol (rayas verticales azulgrana, cuello con ribete) y melena en el cuello
+      torsoBase(S, { color: garnet, r: [0.44, 0.43, 0.38], neck: fur, neckR: 0.15 });
       S.ellipsoid([0, 0.66, 0.03], [0.3, 0.1, 0.26], { color: dark, k: 0.08 });
-      // arnés: dos tirantes cruzados y un mosquetón en el pecho
-      for (const sx of [-1, 1]) {
-        S.paint((x, y, z) => Math.max(strip([[sx * 0.2, 0.62, -0.1], [-sx * 0.1, 0.15, -0.38]], 0.035)(x, y, z), torsoShell([0.44, 0.43, 0.38], 1.07)(x, y, z)), { color: strap, mat: 2, soft: 0.006 });
-      }
-      S.torus([0.02, 0.33, -0.4], 0.05, 0.014, { color: steel, mat: 3, k: 0.004, q: rot(Math.PI / 2, 0, 0.3) });
+      const W = 0.17; // ancho de cada par de rayas
+      const stripe = (x) => Math.abs((((x + W / 4) % W) + W) % W - W / 2) - W / 4;
+      S.paint((x, y, z) => Math.max(stripe(x), torsoShell([0.44, 0.43, 0.38], 1.07)(x, y, z), y - 0.66), { color: blue, mat: 2, soft: 0.004 });
+      S.torus([0, 0.63, -0.0], 0.2, 0.028, { color: trim, mat: 2, k: 0.01, q: rot(0.15) });
       // cabeza (hueso 1): cráneo, hocico largo hacia abajo, nariz oscura y fosas
       S.ellipsoid(hp(0, 0.02, 0), [0.36, 0.38, 0.4], { color: fur, bone: 1, k: 0.1 });
       S.limb(hp(0, -0.02, -0.22), hp(0, -0.2, -0.56), 0.2, 0.13, { color: fur, bone: 1, k: 0.08 });
@@ -927,8 +926,8 @@ export const CHARACTER_DEFS_ADULT = {
         const x = (i - 2) * 0.03;
         S.limb(hp(x, -0.3, -0.48), hp(x * 0.6, -0.56 + Math.abs(i - 2) * 0.04, -0.46), 0.05, 0.015, { color: pale, bone: 1, k: 0.04 });
       }
-      // brazos con mangas del poncho arremangadas y guantes sin dedos
-      sculptArms(S, { color: poncho, r: [0.14, 0.12, 0.1, 0.085], hand(S2, hd, sx, wr) {
+      // brazos con manga corta azulgrana y guantes sin dedos
+      sculptArms(S, { color: garnet, r: [0.14, 0.12, 0.1, 0.085], hand(S2, hd, sx, wr) {
         S2.sphere(wr, 0.09, { color: glove, mat: 2, k: 0.02 });
         S2.ellipsoid(hd, [0.11, 0.09, 0.105], { color: glove, mat: 2, k: 0.035 });
         for (let f = 0; f < 3; f++) {

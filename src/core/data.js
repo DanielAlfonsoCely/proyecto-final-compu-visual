@@ -14,7 +14,7 @@ export const CHARACTERS = [
   { id: 'rufo',   name: 'Rufo',   animal: 'cerdo',   furColor: 0xff9eb5, kartColor: 0xffbe0b, power: 'alcancia', cost: 1600 },
   { id: 'zuri',   name: 'Zuri',   animal: 'buho',    furColor: 0x9c6644, kartColor: 0x3a0ca3, power: 'rayo',    cost: 1800 },
   { id: 'misu',   name: 'Misu',   animal: 'gato',    furColor: 0xf8f9fa, kartColor: 0x111827, power: 'garra',   cost: 2000 },
-  { id: 'gaspar', name: 'Gaspar', animal: 'cabra',   furColor: 0xb9a58a, kartColor: 0x3d5a80, power: 'cabezazo', cost: 2200 },
+  { id: 'gaspar', name: 'Cris Valencia', animal: 'cabra',   furColor: 0xb9a58a, kartColor: 0x3d5a80, power: 'cabezazo', cost: 2200 },
 ];
 
 export const POWERS = {
