@@ -1,7 +1,7 @@
 // Secuenciador de música con "lookahead scheduling": un temporizador agenda las notas
 // un poco antes de tiempo sobre el reloj de WebAudio, así el ritmo no depende del framerate.
 import { THEMES, SCALES } from './themes.js';
-import { MELODIC, DRUMS } from './instruments.js';
+import { MELODIC, DRUMS, powerChord } from './instruments.js';
 import { mtof } from './synth.js';
 
 const LOOKAHEAD = 0.15; // s agendados por adelantado
@@ -80,6 +80,21 @@ function compile(theme) {
       // acordes
       for (const ev of parseRhythm(sec.chordRhythm)) steps[ev.step].push({ kind: 'chord', chord, steps: ev.steps });
       for (const ev of parseRhythm(sec.padRhythm)) steps[ev.step].push({ kind: 'pad', chord, steps: ev.steps });
+      // guitarra en quintas: x = acorde abierto, m = palm mute
+      const pr = chord[0] > 7 ? chord[0] - 12 : chord[0];
+      const power = [pr, pr + 7, pr + 12];
+      for (const ev of parseRhythm(sec.powerRhythm)) {
+        steps[ev.step].push({ kind: 'power', notes: power, steps: ev.steps, muted: ev.ch === 'm', vel: ev.ch === 'X' ? 1 : 0.85 });
+      }
+      // arpegio: 1-3 notas del acorde, 4-6 las mismas una octava arriba
+      if (sec.arp) {
+        for (let i = 0; i < 16; i++) {
+          const d = Number(sec.arp[i]);
+          if (!d) continue;
+          const semis = chord[(d - 1) % 3] + (d > 3 ? 12 : 0);
+          steps[i].push({ kind: 'arp', semis: semis + (theme.arpOct ?? 0), vel: i % 4 === 0 ? 1 : 0.75 });
+        }
+      }
       // batería
       const drums = last && sec.fill ? sec.fill : sec.drums;
       for (const [inst, pat] of Object.entries(drums)) {
@@ -101,7 +116,7 @@ export function stepDuration(theme) {
 }
 
 /** Agenda los eventos de un paso global. Sirve para tiempo real y para render offline. */
-export function scheduleStep(ctx, dest, theme, globalStep, time) {
+export function scheduleStep(ctx, dest, theme, globalStep, time, wet = dest) {
   const bars = compile(theme);
   const sd = stepDuration(theme);
   const bar = bars[Math.floor(globalStep / 16) % bars.length];
@@ -113,7 +128,7 @@ export function scheduleStep(ctx, dest, theme, globalStep, time) {
     const dur = ev.steps * sd;
     switch (ev.kind) {
       case 'lead':
-        lead(ctx, dest, t, mtof(theme.root + ev.semis), dur, 0.9 + Math.random() * 0.1);
+        lead(ctx, wet, t, mtof(theme.root + ev.semis), dur, 0.9 + Math.random() * 0.1);
         break;
       case 'bass':
         MELODIC[theme.bassInst](ctx, dest, t, mtof(theme.root + ev.semis), dur, 1);
@@ -124,11 +139,36 @@ export function scheduleStep(ctx, dest, theme, globalStep, time) {
       case 'pad':
         for (const n of ev.chord) MELODIC[theme.padInst](ctx, dest, t, mtof(theme.root + n), dur, 1);
         break;
+      case 'power':
+        powerChord(ctx, dest, t, ev.notes.map((n) => mtof(theme.root + theme.powerOct + n)), dur, ev.vel, ev.muted);
+        break;
+      case 'arp':
+        MELODIC[theme.arpInst](ctx, wet, t, mtof(theme.root + ev.semis), sd, ev.vel);
+        break;
       case 'drum':
         DRUMS[ev.inst]?.(ctx, dest, t, ev.vel);
         break;
     }
   }
+}
+
+/** Envío de delay (corchea con puntillo) para lead y arpegio. Devuelve el nodo "wet". */
+function makeSend(ctx, out, theme) {
+  const send = ctx.createGain();
+  send.connect(out);
+  if (!theme.delay) return send;
+  const d = ctx.createDelay(1);
+  d.delayTime.value = stepDuration(theme) * 3;
+  const fb = ctx.createGain();
+  fb.gain.value = theme.delay.feedback;
+  const lp = ctx.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.value = 2400;
+  const mix = ctx.createGain();
+  mix.gain.value = theme.delay.mix;
+  send.connect(d).connect(lp).connect(fb).connect(d);
+  lp.connect(mix).connect(out);
+  return send;
 }
 
 export function themeBars(id) {
@@ -141,8 +181,9 @@ export function renderTheme(ctx, dest, id, bars, t0 = 0) {
   const out = ctx.createGain();
   out.gain.value = theme.gain;
   out.connect(dest);
+  const wet = makeSend(ctx, out, theme);
   const sd = stepDuration(theme);
-  for (let i = 0; i < bars * 16; i++) scheduleStep(ctx, out, theme, i, t0 + i * sd);
+  for (let i = 0; i < bars * 16; i++) scheduleStep(ctx, out, theme, i, t0 + i * sd, wet);
   return bars * 16 * sd;
 }
 
@@ -155,6 +196,7 @@ class ThemePlayer {
     this.out = ctx.createGain();
     this.out.gain.value = 0;
     this.out.connect(dest);
+    this.wet = makeSend(ctx, this.out, this.theme);
     this.step = 0;
     this.nextTime = ctx.currentTime + 0.08;
     this.stopAt = Infinity;
@@ -183,7 +225,7 @@ class ThemePlayer {
     if (this.nextTime < this.ctx.currentTime - 0.2) this.nextTime = this.ctx.currentTime + 0.05;
     const sd = stepDuration(this.theme);
     while (this.nextTime < until) {
-      scheduleStep(this.ctx, this.out, this.theme, this.step, this.nextTime);
+      scheduleStep(this.ctx, this.out, this.theme, this.step, this.nextTime, this.wet);
       this.step++;
       this.nextTime += sd;
     }
@@ -194,7 +236,7 @@ class ThemePlayer {
   }
 
   dispose() {
-    try { this.out.disconnect(); } catch { /* ya desconectado */ }
+    try { this.out.disconnect(); this.wet.disconnect(); } catch { /* ya desconectado */ }
   }
 }
 

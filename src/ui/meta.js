@@ -33,12 +33,12 @@ export const nextTrack = (id) => TRACK_ORDER[TRACK_ORDER.indexOf(id) + 1] ?? nul
 
 export const ANIMAL_NAMES = {
   geco: 'Geco', topo: 'Topo', zorro: 'Zorro', oso: 'Oso', rana: 'Rana', mapache: 'Mapache',
-  pinguino: 'Pingüino', conejo: 'Coneja', tortuga: 'Tortuga', cerdo: 'Cerdo', buho: 'Búho', gato: 'Gata',
+  pinguino: 'Pingüino', conejo: 'Coneja', tortuga: 'Tortuga', cerdo: 'Cerdo', buho: 'Búho', gato: 'Gata', cabra: 'Cabra montés',
 };
 
 export const POWER_ICONS = {
   turbo: '⚡', sismo: '💥', burbuja: '🛡️', embestida: '🐗', brinco: '⏫', humo: '💨',
-  ventisca: '🌨', zanahoria: '🥕', caparazon: '🐢', alcancia: '🐷', rayo: '🌩', garra: '🐾',
+  ventisca: '🌨', zanahoria: '🥕', caparazon: '🐢', alcancia: '🐷', rayo: '🌩', garra: '🐾', cabezazo: '🐐',
 };
 
 export const ITEM_DESC = {

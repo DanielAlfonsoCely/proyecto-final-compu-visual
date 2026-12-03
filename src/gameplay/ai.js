@@ -443,6 +443,7 @@ export function createAI(ctx) {
       case 'rayo': return any || ahead < 120;
       case 'garra': return any || (!r.item && ahead < 40);
       case 'caparazon': return any || ahead < 12 || behind < 12;
+      case 'cabezazo': return any || ahead < 26;
       default: return true; // burbuja, alcancía
     }
   }

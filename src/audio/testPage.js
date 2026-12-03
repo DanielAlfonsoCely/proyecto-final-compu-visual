@@ -144,4 +144,21 @@ $('analyze').onclick = async () => {
   showReport(await analyzeAll());
 };
 
-window.__audioTest = { analyzeAll, renderSfx, renderMusic };
+/** Render de un tema por la cadena real (bus de música + compresor), para escucharlo fuera del juego. */
+async function renderMusicBuffer(id, bars) {
+  const theme = THEMES[id];
+  const len = (bars * 16 * 60) / theme.bpm / 4 + 1.5;
+  const ctx = new OfflineAudioContext(1, Math.ceil(SR * len), SR);
+  const buses = createBuses(ctx);
+  buses.music.gain.value = 0.6 * MUSIC_LEVEL;
+  renderTheme(ctx, buses.music, id, bars, 0.02);
+  const buf = await ctx.startRendering();
+  const d = buf.getChannelData(0);
+  let peak = 0;
+  for (let i = 0; i < d.length; i++) peak = Math.max(peak, Math.abs(d[i]));
+  // normaliza a -1 dB para comparar a oído
+  const k = peak > 0 ? 0.89 / peak : 1;
+  return { data: Array.from(d, (x) => x * k), sr: SR, peak };
+}
+
+window.__audioTest = { analyzeAll, renderSfx, renderMusic, renderMusicBuffer, themeIds: () => Object.keys(THEMES) };

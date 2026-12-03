@@ -14,6 +14,7 @@ export const CHARACTERS = [
   { id: 'rufo',   name: 'Rufo',   animal: 'cerdo',   furColor: 0xff9eb5, kartColor: 0xffbe0b, power: 'alcancia', cost: 1600 },
   { id: 'zuri',   name: 'Zuri',   animal: 'buho',    furColor: 0x9c6644, kartColor: 0x3a0ca3, power: 'rayo',    cost: 1800 },
   { id: 'misu',   name: 'Misu',   animal: 'gato',    furColor: 0xf8f9fa, kartColor: 0x111827, power: 'garra',   cost: 2000 },
+  { id: 'gaspar', name: 'Gaspar', animal: 'cabra',   furColor: 0xb9a58a, kartColor: 0x3d5a80, power: 'cabezazo', cost: 2200 },
 ];
 
 export const POWERS = {
@@ -29,6 +30,7 @@ export const POWERS = {
   alcancia:  { name: 'Alcancía',         description: '+10 monedas e imán por 8 s' },
   rayo:      { name: 'Rayo',             description: 'Hace girar a los 2 rivales más cercanos por delante' },
   garra:     { name: 'Zarpazo',          description: 'Roba el objeto del rival de adelante y da un turbo' },
+  cabezazo:  { name: 'Cabezazo',         description: 'Embiste al rival de adelante (hasta 30 m): lo hace girar y te da un turbo' },
 };
 
 export const POWER_CHARGE_TIME = 14;      // s para cargar al 100 %
