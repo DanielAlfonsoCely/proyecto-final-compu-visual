@@ -23,8 +23,11 @@ const STEP = 0.5;
 /**
  * @param {{gap:number, rampAngle?:number}} spec
  */
-export function designJump({ gap, rampAngle = 12, vMin: vMinOpt }) {
-  const { gravity: g, vMax, clearance, landMargin, ease, easeV, easeMax, minLand, maxLand } = JUMP_PHYS;
+export function designJump({ gap, rampAngle = 12, vMin: vMinOpt, vMax: vMaxOpt, maxLand: maxLandOpt }) {
+  const { gravity: g, clearance, landMargin, ease, easeV, easeMax, minLand } = JUMP_PHYS;
+  // vMax / maxLand por salto: en los circuitos los saltos son más compactos (bajan menos) para poder volver a subir
+  const vMax = vMaxOpt ?? JUMP_PHYS.vMax;
+  const maxLand = maxLandOpt ?? JUMP_PHYS.maxLand;
   const vMin = vMinOpt ?? JUMP_PHYS.vMin; // por salto: pistas con rampa cuesta arriba llegan más lentas
   const th = rampAngle * DEG;
   const tanT = Math.tan(th);
@@ -80,7 +83,7 @@ export function designJump({ gap, rampAngle = 12, vMin: vMinOpt }) {
   return {
     gap, rampAngle, drop, landLength, landPitches: pitches, landStep: STEP,
     landSlope: pitches[0], landEndSlope: lastPitch,
-    y, landing, vMin,
+    y, landing, vMin, vMax,
     landX: (v) => landing(v).x,
     impactAngle: (v) => landing(v).impact,
     /** y del vuelo a vMin justo en el borde del hueco por encima del borde del aterrizaje (debe ser > 0) */

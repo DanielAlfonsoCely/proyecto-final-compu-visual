@@ -1,7 +1,10 @@
-// Monedas, cajas de objeto y los 4 objetos (cohete, bola de nieve, miel, imán).
+// Monedas, cajas de objeto y los 5 objetos (cohete, bola de nieve, miel, imán y revuelto).
 import * as THREE from 'three';
 import { EVENTS } from '../core/contracts.js';
-import { POWER_CHARGE_PER_COIN } from '../core/data.js';
+import { POWER_CHARGE_PER_COIN, ITEMS } from '../core/data.js';
+import { dT } from './standings.js';
+import { RACE_EVENTS } from './events.js';
+import { createShuffle, SHUFFLE_FUSE } from './shuffle.js';
 
 const COIN_R = 3.0, MAGNET_R = 12, COIN_RESPAWN = 6;
 const BOX_R = 2.2, BOX_RESPAWN = 3;
@@ -14,9 +17,14 @@ const _s = {
 const _m = new THREE.Matrix4();
 const _back = new THREE.Vector3();
 
-/** Reparto de objetos según la posición (0 = 1.º, 1 = último). */
-function rollItem(frac) {
+// ?item=revuelto (u otro id): todas las cajas dan ese objeto (pruebas)
+const FORCED_ITEM = ((id) => (ITEMS[id] ? id : null))(new URLSearchParams(globalThis.location?.search ?? '').get('item'));
+
+/** Reparto de objetos según la posición (0 = 1.º, 1 = último). `shuffle`: si el revuelto puede salir. */
+function rollItem(frac, shuffle) {
+  if (FORCED_ITEM) return FORCED_ITEM;
   const w = [
+    ['revuelto', shuffle ? 0.14 + 0.2 * frac : 0], // ~12 % de 1.º, ~25 % de último
     ['cohete', 0.12 + 0.33 * frac],
     ['bolaNieve', 0.22 + 0.1 * frac],
     ['miel', 0.38 - 0.28 * frac],
@@ -32,6 +40,7 @@ function rollItem(frac) {
 export function createItems(ctx) {
   const { game, track, scene, models, particles, racers } = ctx;
   const L = track.length;
+  const wrapT = (t) => (track.loop ? t - Math.floor(t) : Math.min(1, Math.max(0, t)));
   const coins = track.coins;
   const boxes = track.itemBoxes;
   const coinT = new Float32Array(coins.length);
@@ -70,9 +79,10 @@ export function createItems(ctx) {
     padLat[i] = p.position.clone().sub(_s.position).dot(_s.right);
   });
 
+  const shuffle = createShuffle(ctx);
   const balls = [];   // bolas de nieve en vuelo
   const traps = [];   // charcos de miel {group,t,lat,owner,grace,life}
-  const self = { coins, traps, boxT, boxLat, padT, padLat, coinT, coinLat, coinGround, coinOrder, coinFrom, coinCount: coins.length };
+  const self = { shuffle, coins, traps, boxT, boxLat, padT, padLat, coinT, coinLat, coinGround, coinOrder, coinFrom, coinCount: coins.length };
 
   function addCharge(r, v) {
     r.charge = Math.min(1, r.charge + v);
@@ -87,7 +97,7 @@ export function createItems(ctx) {
     const tw = (rad + 4) / L;
     for (let i = 0; i < coins.length; i++) {
       const c = coins[i];
-      if (c.collected || Math.abs(coinT[i] - k.t) > tw) continue;
+      if (c.collected || Math.abs(dT(k.t, coinT[i])) > tw) continue;
       const dx = c.position.x - k.position.x, dy = c.position.y - k.position.y - 0.6, dz = c.position.z - k.position.z;
       if (dx * dx + dy * dy + dz * dz > rad * rad) continue;
       c.collected = true;
@@ -100,12 +110,13 @@ export function createItems(ctx) {
     if (r.item) return;
     for (let i = 0; i < boxes.length; i++) {
       const b = boxes[i];
-      if (!b.active || Math.abs(boxT[i] - k.t) > 6 / L) continue;
+      if (!b.active || Math.abs(dT(k.t, boxT[i])) > 6 / L) continue;
       const dx = b.position.x - k.position.x, dz = b.position.z - k.position.z;
       if (dx * dx + dz * dz > BOX_R * BOX_R || Math.abs(b.position.y - k.position.y) > 3.5) continue;
       b.active = false;
       b.respawnTimer = BOX_RESPAWN;
-      r.item = rollItem((r.position - 1) / Math.max(1, racers.length - 1));
+      r.item = rollItem((r.position - 1) / Math.max(1, racers.length - 1), shuffle.eligible() >= 2);
+      if (r.item === 'revuelto') { r.itemTimer = SHUFFLE_FUSE; r.itemTick = SHUFFLE_FUSE; }
       particles.emit('itemBox', b.position, { count: r.isPlayer ? 22 : 8 });
       game.events.emit(EVENTS.ITEM_PICKUP, { kartId: r.id, itemId: r.item });
       break;
@@ -118,6 +129,7 @@ export function createItems(ctx) {
     if (!item) return false;
     const k = r.kart;
     if (k.frozen || k.finished) return false;
+    if (item === 'revuelto' && !shuffle.start(r)) return false;
     r.item = null;
     game.events.emit(EVENTS.ITEM_USE, { kartId: r.id, itemId: item });
     if (item === 'cohete') {
@@ -128,15 +140,16 @@ export function createItems(ctx) {
       // objetivo: el kart inmediatamente por delante
       let target = null;
       for (const o of racers) {
-        if (o === r || o.remote || o.kart.finished || o.kart.t <= k.t) continue;
-        if (!target || o.kart.t < target.kart.t) target = o;
+        const d = dT(k.t, o.kart.t);
+        if (o === r || o.remote || o.kart.finished || d <= 0) continue;
+        if (!target || d < dT(k.t, target.kart.t)) target = o;
       }
       const mesh = models.createSnowball();
       scene.add(mesh);
-      balls.push({ mesh, owner: r, target, t: Math.min(1, k.t + 3 / L), lat: k.lateral, life: 4 });
+      balls.push({ mesh, owner: r, target, t: wrapT(k.t + 3 / L), lat: k.lateral, life: 4 });
     } else if (item === 'miel') {
       if (traps.length >= HONEY_MAX) removeTrap(0);
-      const t = Math.max(0, k.t - 5 / L);
+      const t = wrapT(k.t - 5 / L);
       track.sample(t, _s);
       const group = models.createHoney(Math.floor(Math.random() * 3));
       _back.copy(_s.position).addScaledVector(_s.right, k.lateral);
@@ -177,17 +190,17 @@ export function createItems(ctx) {
     for (let i = balls.length - 1; i >= 0; i--) {
       const b = balls[i];
       const tgt = b.target && !b.target.kart.finished ? b.target.kart : null;
-      b.t += (Math.max(55, b.owner.kart.speed + 25) * h) / L;
+      b.t = track.loop ? wrapT(b.t + (Math.max(55, b.owner.kart.speed + 25) * h) / L) : b.t + (Math.max(55, b.owner.kart.speed + 25) * h) / L;
       if (tgt) b.lat += Math.max(-20 * h, Math.min(20 * h, tgt.lateral - b.lat));
       b.life -= h;
       track.sample(b.t, _s);
       b.mesh.position.copy(_s.position).addScaledVector(_s.right, b.lat).addScaledVector(_s.up, 0.9);
       b.mesh.rotation.x += h * 12;
-      let done = b.life <= 0 || b.t >= 1;
+      let done = b.life <= 0 || (!track.loop && b.t >= 1);
       if (!done) {
         for (const v of racers) {
           if (v === b.owner || v.remote || v.kart.finished) continue;
-          if (Math.abs(v.kart.t - b.t) * L < 2.4 && Math.abs(v.kart.lateral - b.lat) < 2.1) {
+          if (Math.abs(dT(b.t, v.kart.t)) * L < 2.4 && Math.abs(v.kart.lateral - b.lat) < 2.1) {
             hitBall(b, v);
             done = true;
             break;
@@ -205,7 +218,7 @@ export function createItems(ctx) {
       for (const v of racers) {
         const k = v.kart;
         if (v.remote || (v === tr.owner && tr.grace > 0)) continue;
-        if (k.finished || k.frozen || Math.abs(k.t - tr.t) * L > 4) continue;
+        if (k.finished || k.frozen || Math.abs(dT(tr.t, k.t)) * L > 4) continue;
         const dx = k.position.x - tr.group.position.x, dz = k.position.z - tr.group.position.z;
         if (dx * dx + dz * dz < HONEY_R * HONEY_R && Math.abs(k.position.y - tr.group.position.y) < 2.5 && k.grounded) {
           if (k.slowTimer <= 0.2 && v.isPlayer) ctx.cam.shake(0.15);
@@ -213,6 +226,22 @@ export function createItems(ctx) {
         }
       }
     }
+    // mecha del revuelto: si no se usa a tiempo, se pierde
+    for (const r of racers) {
+      if (r.item !== 'revuelto' || r.remote) continue;
+      if (r.kart.finished) { r.item = null; continue; }
+      r.itemTimer -= h;
+      if (r.isPlayer && r.itemTimer <= r.itemTick - (r.itemTick > 1 ? 0.5 : 0.25)) {
+        r.itemTick = r.itemTimer;
+        game.events.emit(RACE_EVENTS.ITEM_TICK, { kartId: r.id, left: Math.max(0, r.itemTimer) });
+      }
+      if (r.itemTimer <= 0) {
+        r.item = null;
+        particles.emit('smoke', r.kart.position, { scale: 0.6 });
+        game.events.emit(RACE_EVENTS.ITEM_LOST, { kartId: r.id, itemId: 'revuelto' });
+      }
+    }
+    shuffle.update(h);
     // temporizadores de efectos del kart
     for (const r of racers) {
       const e = r.kart.effects;
@@ -221,6 +250,7 @@ export function createItems(ctx) {
   };
 
   self.dispose = () => {
+    shuffle.dispose();
     for (const b of balls) scene.remove(b.mesh);
     for (const t of traps) scene.remove(t.group);
     balls.length = 0;

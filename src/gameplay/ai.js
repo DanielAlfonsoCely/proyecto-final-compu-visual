@@ -1,6 +1,7 @@
 // IA: persecución con lookahead, línea interior, búsqueda de cajas/pads, derrape, trucos,
 // uso de objetos y poderes. Sirve también para el autopiloto del jugador.
 import * as THREE from 'three';
+import { dT } from './standings.js';
 
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const mk = () => ({ position: new THREE.Vector3(), tangent: new THREE.Vector3(), right: new THREE.Vector3(), up: new THREE.Vector3() });
@@ -10,7 +11,7 @@ export function createAI(ctx) {
   const { track, racers, items, powers } = ctx;
   const L = track.length;
   const boxes = track.itemBoxes;
-  const dist = (a, b) => (b.kart.t - a.kart.t) * L; // + = b va adelante de a
+  const dist = (a, b) => dT(a.kart.t, b.kart.t) * L; // + = b va adelante de a (da la vuelta en circuito)
 
   function nearestRivals(r) {
     let ahead = Infinity, behind = Infinity;
@@ -26,6 +27,14 @@ export function createAI(ctx) {
   /** Controles de un corredor ya terminado: sigue recto más allá de la meta. */
   function finishControls(r, out) {
     const k = r.kart;
+    if (track.loop) {
+      // circuito: sigue la pista despacio por el centro
+      track.sample(k.t + 25 / L, sEnd);
+      _tmp.copy(sEnd.position).addScaledVector(sEnd.right, clamp(k.lateral, -4, 4) * 0.5);
+      out.steer = steerTo(k, _tmp, 2.2);
+      out.drift = out.trick = out.useItem = out.usePower = out.launchHold = false;
+      return;
+    }
     track.sample(1, sEnd);
     const beyond = _dot(k.position, sEnd);
     _tmp.copy(sEnd.position).addScaledVector(sEnd.tangent, beyond + 25);
@@ -55,8 +64,9 @@ export function createAI(ctx) {
     const v = k.speed;
     const look = 10 + 0.55 * v;
     track.sample(k.t, sNear);
-    track.sample(Math.min(1, k.t + look / L), sTgt);
-    track.sample(Math.min(1, k.t + 40 / L), sFar);
+    // sample() recorta t en pistas abiertas y da la vuelta en circuitos
+    track.sample(k.t + look / L, sTgt);
+    track.sample(k.t + 40 / L, sFar);
     const curv = sFar.tangent.dot(sNear.right); // + = curva a la derecha
     const hw = sTgt.halfWidth;
 
@@ -69,7 +79,7 @@ export function createAI(ctx) {
       let best = 1e9, bl = 0;
       for (let i = 0; i < boxes.length; i++) {
         if (!boxes[i].active) continue;
-        const d = (items.boxT[i] - k.t) * L;
+        const d = dT(k.t, items.boxT[i]) * L;
         if (d < 4 || d > 55) continue;
         const sc = d * 0.15 + Math.abs(items.boxLat[i] - k.lateral);
         if (sc < best) { best = sc; bl = items.boxLat[i]; }
@@ -82,7 +92,7 @@ export function createAI(ctx) {
       let bs = 1e9, bl = 0;
       for (let q = items.coinFrom(k.t + 5 / L); q < co.length; q++) {
         const i = co[q];
-        const d = (items.coinT[i] - k.t) * L;
+        const d = dT(k.t, items.coinT[i]) * L;
         if (d > 48) break;
         if (!items.coins[i].collected && items.coinGround[i]) {
           const sc = d * 0.12 + Math.abs(items.coinLat[i] - k.lateral);
@@ -94,7 +104,7 @@ export function createAI(ctx) {
     if (r.item && ai.padLove > 0.4) {
       let bd = 1e9;
       for (let i = 0; i < items.padT.length; i++) {
-        const d = (items.padT[i] - k.t) * L;
+        const d = dT(k.t, items.padT[i]) * L;
         if (d < 4 || d > 40 || d > bd) continue;
         bd = d;
         off = items.padLat[i];
@@ -102,21 +112,30 @@ export function createAI(ctx) {
     }
     // evitar miel
     for (const tr of items.traps) {
-      const d = (tr.t - k.t) * L;
+      const d = dT(k.t, tr.t) * L;
       if (d < 0 || d > 28 || (tr.owner === r && tr.grace > 0)) continue;
       if (Math.abs(tr.lat - off) < 3.4) off = tr.lat + (off >= tr.lat ? 3.9 : -3.9);
     }
-    off = clamp(off, -(hw - 2.2), hw - 2.2);
+    // bordes sin pared: más margen para no caerse
+    const mL = sTgt.openLeft || sNear.openLeft ? 4.2 : 2.2, mR = sTgt.openRight || sNear.openRight ? 4.2 : 2.2;
+    off = clamp(off, -(hw - mL), hw - mR);
+    if (hw - mL < -(hw - mR)) off = 0;
     _tmp.copy(sTgt.position).addScaledVector(sTgt.right, off);
 
     let steer = steerTo(k, _tmp, 2.2);
     if (!k.grounded) steer *= 0.35;
+    // cerca de un borde sin pared: volver al centro y no derrapar (el derrape desliza hacia afuera)
+    const edgeL = sNear.openLeft && k.lateral < -(sNear.halfWidth - 2.8);
+    const edgeR = sNear.openRight && k.lateral > sNear.halfWidth - 2.8;
+    if (edgeL && k.grounded) steer = Math.max(steer, 0.55);
+    if (edgeR && k.grounded) steer = Math.min(steer, -0.55);
     out.steer = steer;
 
     // derrape
     const ac = Math.abs(curv);
     if (k.drifting) ai.driftHold = ac > 0.08 || Math.abs(steer) > 0.35;
     else ai.driftHold = ac > 0.18 && v > 14 && k.grounded && Math.abs(steer) > 0.32;
+    if (edgeL || edgeR) ai.driftHold = false;
     out.drift = ai.driftHold;
 
     // trucos
@@ -156,7 +175,7 @@ export function createAI(ctx) {
           case 'sismo': out.usePower = ahead < 14 || behind < 14 || forced; break;
           case 'embestida': out.usePower = ahead < 10 || behind < 10 || forced; break;
           case 'humo': out.usePower = behind < 14 || forced; break;
-          case 'brinco': out.usePower = (ahead < 70 || ai.powerAge > 9) && k.grounded && ac < 0.15 && k.t < 0.88 && sNear.ceilingHeight == null && sNear.hasGround; break;
+          case 'brinco': out.usePower = (ahead < 70 || ai.powerAge > 9) && k.grounded && ac < 0.15 && (track.loop || k.t < 0.88) && sNear.ceilingHeight == null && sNear.hasGround; break;
           case 'turbo': case 'zanahoria': out.usePower = k.grounded && ac < 0.25; break;
           case 'ventisca': out.usePower = ahead < 50 || forced; break;
           case 'rayo': out.usePower = ahead < 120 || forced; break;

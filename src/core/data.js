@@ -39,6 +39,7 @@ export const ITEMS = {
   bolaNieve: { name: 'Bola de nieve',   icon: '❄️' },
   miel:      { name: 'Charco de miel',  icon: '🍯' },
   iman:      { name: 'Imán',            icon: '🧲' },
+  revuelto:  { name: 'Revuelto',        icon: '🔀' }, // dura 2 s: si no se usa, se pierde
 };
 
 export const UPGRADES = {

@@ -7,7 +7,7 @@ import { detailTexture, fluidTexture, waterfallTexture, lavaRockTextures } from 
 import { noise1D, fbm2D, createRng } from './rng.js';
 import { THEMES } from './themes.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { isLedgeWallSide } from './road.js';
+import { isLedgeWallSide, isOpenSide } from './road.js';
 
 const T = { open: 0, narrow: 1, cave: 2, jump: 3, boost: 4, slalom: 5 };
 const K = 7;                // puntos por lado del perfil
@@ -26,6 +26,17 @@ export function computeProfiles(f, def, rampBase) {
     for (let i = j.iRamp; i <= j.iGapEnd; i++) jumpOf[i] = n;
   });
   const tmp = new Array(K);
+  // En circuito el ruido se funde con el del inicio en los últimos 120 m (sin salto en la línea de meta)
+  const Lp = f.length;
+  const nz = (s, scale, off, sd) => {
+    const a = noise1D(s / scale + off, sd);
+    if (!f.loop) return a;
+    const w = smoothstep(Lp - 120, Lp, s);
+    return w > 0 ? a * (1 - w) + noise1D((s - Lp) / scale + off, sd) * w : a;
+  };
+  // Vecino j del frame (da la vuelta en circuito; -1 si se sale de la pista abierta)
+  const M = f.N - 1;
+  const nb = (j) => (f.loop ? ((j % M) + M) % M : j < 0 || j > M ? -1 : j);
   for (let i = 0; i < f.N; i++) {
     const hw = f.hw[i];
     const type = f.type[i];
@@ -34,15 +45,15 @@ export function computeProfiles(f, def, rampBase) {
     prof.zone[i] = !f.ground[i] ? 1 : type === T.cave ? 2 : 0;
     let center = -0.45;
     for (const side of [-1, 1]) {
-      const n1 = noise1D(s / 45, seed + (side > 0 ? 11 : 0));
-      const n2 = noise1D(s / 70 + 9, seed + (side > 0 ? 23 : 5));
-      const n3 = noise1D(s / 30 + 3, seed + (side > 0 ? 41 : 17));
+      const n1 = nz(s, 45, 0, seed + (side > 0 ? 11 : 0));
+      const n2 = nz(s, 70, 9, seed + (side > 0 ? 23 : 5));
+      const n3 = nz(s, 30, 3, seed + (side > 0 ? 41 : 17));
       let P;
       if (!f.ground[i]) {
         const fl = f.jumps[jumpOf[i]].floorY - f.py[i];
         P = [[hw + 1, fl], [hw + 10, fl + 0.5], [hw + 22, fl + 1 + n1], [hw + 36, fl + 2 + n2 * 2], [hw + 50, fl + 3], [hw + 64, fl + 4], [hw + 82, fl]];
         center = fl;
-      } else if (type === T.narrow && !isLedgeWallSide(f, def, i, side)) {
+      } else if ((type === T.narrow && !isLedgeWallSide(f, def, i, side)) || isOpenSide(f, i, side)) {
         P = [[hw + 1.2, FLOOR], [hw + 6, FLOOR], [hw + 18, FLOOR - 0.5], [hw + 32, FLOOR + n1], [hw + 46, FLOOR + 3 + n2 * 2], [hw + 58, 6 + n3 * 5], [hw + 80, 24 + n2 * 8]];
         center = FLOOR;
       } else if (type === T.narrow) {
@@ -75,9 +86,10 @@ export function computeProfiles(f, def, rampBase) {
       for (let i = 0; i < f.N; i++) {
         for (let k = 0; k < K; k++) {
           let sum = 0, w = 0;
-          for (let j = Math.max(0, i - R); j <= Math.min(f.N - 1, i + R); j++) {
-            if (prof.zone[j] !== prof.zone[i]) continue;
-            const ww = R + 1 - Math.abs(j - i);
+          for (let jj = i - R; jj <= i + R; jj++) {
+            const j = nb(jj);
+            if (j < 0 || prof.zone[j] !== prof.zone[i]) continue;
+            const ww = R + 1 - Math.abs(jj - i);
             sum += src[j * K + k] * ww; w += ww;
           }
           arr[i * K + k] = sum / w;
@@ -89,8 +101,9 @@ export function computeProfiles(f, def, rampBase) {
     const src = prof.center.slice();
     for (let i = 0; i < f.N; i++) {
       let sum = 0, w = 0;
-      for (let j = Math.max(0, i - R); j <= Math.min(f.N - 1, i + R); j++) {
-        if (prof.zone[j] !== prof.zone[i]) continue;
+      for (let jj = i - R; jj <= i + R; jj++) {
+        const j = nb(jj);
+        if (j < 0 || prof.zone[j] !== prof.zone[i]) continue;
         sum += src[j]; w++;
       }
       prof.center[i] = sum / w;
@@ -99,7 +112,9 @@ export function computeProfiles(f, def, rampBase) {
   // Curvas cerradas: comprimir el perfil del lado interior para que no se doble sobre sí mismo
   for (let i = 0; i < f.N; i++) {
     let maxC = 0, sgn = 0;
-    for (let j = Math.max(0, i - 30); j <= Math.min(f.N - 1, i + 30); j++) {
+    for (let jj = i - 30; jj <= i + 30; jj++) {
+      const j = nb(jj);
+      if (j < 0) continue;
       if (Math.abs(f.curv[j]) > maxC) { maxC = Math.abs(f.curv[j]); sgn = Math.sign(f.curv[j]); }
     }
     if (maxC < 1e-4) continue;
@@ -316,7 +331,8 @@ function buildFarTerrain(f, ctx) {
   const col = new Float32Array(nx * nz * 3);
   const cLow = new THREE.Color(pal.farLow), cHigh = new THREE.Color(pal.farHigh), cMid = new THREE.Color(pal.terrainFar);
   const tmp = new THREE.Color();
-  const yTop = f.py[0], yBot = f.py[f.N - 1];
+  let yTop = -Infinity, yBot = Infinity; // punto más alto y más bajo de la pista (en circuito no son los extremos)
+  for (let i = 0; i < f.N; i++) { yTop = Math.max(yTop, f.py[i]); yBot = Math.min(yBot, f.py[i]); }
   for (let gz = 0; gz < nz; gz++) {
     for (let gx = 0; gx < nx; gx++) {
       const x = minX + gx * cell, z = minZ + gz * cell;
@@ -388,6 +404,11 @@ function buildFluids(f, ctx, animated) {
   }
   for (const j of f.jumps) {
     zones.push({ i0: Math.max(0, j.iLip - 30), i1: Math.min(f.N - 1, j.iGapEnd + 30), y: () => j.floorY + 0.6 });
+  }
+  // Bordes abiertos en tramos que no son puentes: agua o lava al fondo del barranco
+  for (const sg of f.segments) {
+    if (sg.type === 'narrow' || sg.type === 'jump' || sg.type === 'cave' || !sg.def.edge) continue;
+    zones.push({ i0: Math.max(0, sg.i0 - 10), i1: Math.min(f.N - 1, sg.i1 + 10), y: (i) => f.py[i] + FLOOR + 0.6 });
   }
   for (const z of zones) {
     const frames = [];

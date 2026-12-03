@@ -240,6 +240,68 @@ export const SFX_DEFS = {
     return 2.0;
   },
 
+  // Vuelta nueva: dos campanadas
+  lap(ctx, out, t, p) {
+    tone(ctx, out, t, { type: 'triangle', f: 1046 * p, dur: 0.22, gain: 0.16 });
+    tone(ctx, out, t + 0.13, { type: 'triangle', f: 1568 * p, dur: 0.32, gain: 0.15 });
+    tone(ctx, out, t + 0.13, { type: 'sine', f: 784 * p, dur: 0.32, gain: 0.1 });
+    return 0.5;
+  },
+
+  // Última vuelta: arpegio que sube con fanfarria
+  finalLap(ctx, out, t) {
+    [67, 71, 74, 79].forEach((m, i) => brass(ctx, out, t + i * 0.09, mtof(m), 0.12, 0.05));
+    brass(ctx, out, t + 0.38, mtof(83), 0.5, 0.05);
+    tone(ctx, out, t + 0.38, { type: 'triangle', f: mtof(95), dur: 0.4, gain: 0.05, vibrato: { rate: 8, depth: 20 } });
+    return 1.0;
+  },
+
+  // Caída al vacío: silbido que baja
+  rescueFall(ctx, out, t, p) {
+    tone(ctx, out, t, { type: 'sine', f: 1400 * p, f2: 260 * p, dur: 0.6, gain: 0.14, vibrato: { rate: 11, depth: 25 } });
+    noise(ctx, out, t, { type: 'bandpass', f: 900, dur: 0.6, gain: 0.05 });
+    return 0.65;
+  },
+
+  // La burbuja atrapa al kart: "plop" redondo y brillo
+  rescueCatch(ctx, out, t, p) {
+    tone(ctx, out, t, { type: 'sine', f: 180 * p, f2: 620 * p, dur: 0.18, gain: 0.3 });
+    [1318, 1760, 2093].forEach((f, i) => tone(ctx, out, t + 0.06 + i * 0.05, { type: 'triangle', f: f * p, dur: 0.25, gain: 0.05 }));
+    return 0.45;
+  },
+
+  // La burbuja revienta
+  rescuePop(ctx, out, t, p) {
+    noise(ctx, out, t, { type: 'highpass', f: 2500, dur: 0.12, gain: 0.18 });
+    tone(ctx, out, t, { type: 'sine', f: 900 * p, f2: 300 * p, dur: 0.1, gain: 0.2 });
+    return 0.2;
+  },
+
+  // Revuelto: tic del contador de 2 s (más agudo al final)
+  itemTick(ctx, out, t, p, o) {
+    const hi = o.urgent ? 1.5 : 1;
+    tone(ctx, out, t, { type: 'square', f: 1760 * hi * p, dur: 0.04, gain: 0.08, filter: { f: 5000 } });
+    tone(ctx, out, t, { type: 'sine', f: 880 * hi * p, dur: 0.06, gain: 0.12 });
+    return 0.08;
+  },
+
+  // Revuelto: remolino que sube y baja + campanitas cruzadas
+  shuffle(ctx, out, t, p) {
+    tone(ctx, out, t, { type: 'sawtooth', f: 160 * p, f2: 1200 * p, sweep: 0.35, dur: 0.4, gain: 0.1, filter: { type: 'bandpass', f: 600, f2: 3000, q: 3 }, vibrato: { rate: 18, depth: 80 } });
+    tone(ctx, out, t + 0.35, { type: 'sawtooth', f: 1200 * p, f2: 200 * p, sweep: 0.35, dur: 0.4, gain: 0.08, filter: { type: 'bandpass', f: 3000, f2: 500, q: 3 } });
+    noise(ctx, out, t, { type: 'bandpass', f: 400, f2: 3500, q: 1.5, dur: 0.8, attack: 0.15, gain: 0.25 });
+    [84, 79, 88, 76, 91].forEach((m, i) => tone(ctx, out, t + 0.3 + i * 0.06, { type: 'triangle', f: mtof(m) * p, dur: 0.2, gain: 0.07 }));
+    tone(ctx, out, t + 0.7, { type: 'sine', f: 220 * p, f2: 660 * p, dur: 0.15, gain: 0.25 });
+    return 0.9;
+  },
+
+  // Revuelto perdido: "puf" que se desinfla
+  fizzle(ctx, out, t, p) {
+    noise(ctx, out, t, { type: 'lowpass', f: 2500, f2: 300, dur: 0.35, gain: 0.25 });
+    tone(ctx, out, t, { type: 'sine', f: 600 * p, f2: 150 * p, dur: 0.3, gain: 0.15 });
+    return 0.4;
+  },
+
   uiClick(ctx, out, t, p) {
     tone(ctx, out, t, { type: 'sine', f: 1500 * p, dur: 0.05, gain: 0.25 });
     tone(ctx, out, t, { type: 'triangle', f: 3000 * p, dur: 0.03, gain: 0.06 });
@@ -278,6 +340,6 @@ export const MAX_VOICES = {
 
 /** Variación aleatoria de pitch (±). Los sonidos "musicales" no varían. */
 export const PITCH_VARIATION = {
-  countdown: 0, go: 0, finish: 0, uiClick: 0.01, uiBack: 0, purchase: 0, error: 0, coin: 0.01,
+  countdown: 0, go: 0, finish: 0, itemTick: 0, uiClick: 0.01, uiBack: 0, purchase: 0, error: 0, coin: 0.01,
 };
 export const DEFAULT_VARIATION = 0.05;

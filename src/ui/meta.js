@@ -38,6 +38,7 @@ export const POWER_ICONS = {
 
 export const ITEM_DESC = {
   cohete: 'Boost de 2 s', bolaNieve: 'Golpea al rival de adelante', miel: 'Trampa pegajosa', iman: 'Atrae monedas',
+  revuelto: '¡Úsalo en 2 s! Intercambia al azar el lugar de todos',
 };
 
 export const getCharacter = (id) => CHARACTERS.find((c) => c.id === id) ?? CHARACTERS[0];

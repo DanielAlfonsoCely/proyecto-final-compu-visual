@@ -21,7 +21,7 @@ const _prev = new THREE.Vector3();
  * @param {{racers:object[], net:import('../core/contracts.js').NetSession, start:import('../core/contracts.js').NetStartInfo}} o
  * @param {{onGo:Function, onLaunch:Function, onFinish:Function, onResults:Function}} cb
  */
-export function createNetSync({ racers, net, start }, cb) {
+export function createNetSync({ racers, net, start, loop = false }, cb) {
   const raceId = start.raceId;
   const byNet = new Map(racers.map((r) => [r.netId, r]));
   const local = racers.filter((r) => !r.remote);
@@ -71,6 +71,14 @@ export function createNetSync({ racers, net, start }, cb) {
     }
   }));
 
+  // En circuito el campo `t` de la red lleva el progreso continuo (vueltas + t): ordena bien los puestos
+  // en la sala sin cambiar el protocolo y se interpola sin saltos al cruzar la meta.
+  function setT(k, v) {
+    k.progress = v;
+    k.t = loop ? v - Math.floor(v) : Math.min(1, Math.max(0, v));
+    k.lap = Math.max(1, Math.floor(v) + 1);
+  }
+
   function applyRemote(r, dt) {
     const n = r.net;
     const buf = n.buf;
@@ -87,7 +95,7 @@ export function createNetSync({ racers, net, start }, cb) {
       const u = (rt - a.ts) / Math.max(1e-4, b.ts - a.ts);
       k.position.lerpVectors(a.p, b.p, u);
       k.quaternion.slerpQuaternions(a.q, b.q, u);
-      k.t = a.t + (b.t - a.t) * u;
+      setT(k, a.t + (b.t - a.t) * u);
       s = b;
     } else if (buf.length >= 2 && rt > a.ts) {
       // sin estado nuevo: extrapola poco con la última velocidad conocida
@@ -95,11 +103,11 @@ export function createNetSync({ racers, net, start }, cb) {
       const u = Math.min(rt - a.ts, MAX_EXTRA) / Math.max(1e-4, a.ts - p.ts);
       k.position.copy(a.p).addScaledVector(_prev.subVectors(a.p, p.p), u);
       k.quaternion.copy(a.q);
-      k.t = a.t;
+      setT(k, a.t);
     } else {
       k.position.copy(a.p);
       k.quaternion.copy(a.q);
-      k.t = a.t;
+      setT(k, a.t);
     }
     if (dt > 0) k.velocity.subVectors(k.position, _prev).divideScalar(dt);
     // la primera vez evita una velocidad enorme desde la posición de salida
@@ -120,7 +128,7 @@ export function createNetSync({ racers, net, start }, cb) {
         id: r.netId,
         p: [r2(k.position.x), r2(k.position.y), r2(k.position.z)],
         q: [r3(k.quaternion.x), r3(k.quaternion.y), r3(k.quaternion.z), r3(k.quaternion.w)],
-        v: r1(k.speed), t: r5(k.t), fl,
+        v: r1(k.speed), t: r5(k.progress ?? k.t), fl,
       });
     }
     net.sendStates({ raceId, ts: r3(nowS()), karts });

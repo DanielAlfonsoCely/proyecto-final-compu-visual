@@ -219,6 +219,13 @@ const CSS = /* css */`
 .cr-pos__n { transition: color .6s; }
 .cr-timer { position: absolute; left: 26px; top: calc(118px + var(--cr-safe-t)); display: inline-flex; align-items: center; gap: 8px; padding: 4px 14px 2px 10px; border-radius: 12px; background: rgba(14,20,52,.55); font-weight: 800; font-size: 26px; font-variant-numeric: tabular-nums; }
 .cr-timer svg { width: 22px; height: 22px; }
+.cr-lap { position: absolute; left: 26px; top: calc(164px + var(--cr-safe-t)); display: inline-flex; align-items: baseline; gap: 8px; padding: 3px 12px 2px; border-radius: 12px; background: rgba(14,20,52,.55); font-weight: 800; font-variant-numeric: tabular-nums; }
+.cr-lap__k { font-size: 14px; opacity: .8; text-transform: uppercase; letter-spacing: .06em; }
+.cr-lap__n { font-size: 26px; color: #ffd23f; }
+.cr-lap__t { font-size: 16px; opacity: .85; }
+.cr-lap.bump { animation: cr-bump .35s ease-out; }
+.cr-banner.lap { color: #8fe3ff; font-size: clamp(44px, 6vw, 84px); }
+.cr-banner.lap.final { color: #ff7a59; }
 .cr-hud-coins { position: absolute; right: 92px; top: calc(18px + var(--cr-safe-t)); }
 .cr-hud-pause { position: absolute; right: 22px; top: calc(16px + var(--cr-safe-t)); pointer-events: auto; }
 .cr-progress { position: absolute; left: 50%; top: calc(24px + var(--cr-safe-t)); transform: translateX(-50%); width: min(520px, 40vw); height: 34px; }
@@ -237,6 +244,15 @@ const CSS = /* css */`
 .cr-item { position: relative; width: 96px; height: 96px; border-radius: 24px; background: rgba(14,20,52,.6); border: 4px solid rgba(255,255,255,.9); display: grid; place-items: center; box-shadow: 0 5px 0 rgba(0,0,0,.3); }
 .cr-item__ico { font-size: 52px; line-height: 1; filter: drop-shadow(0 3px 0 rgba(0,0,0,.3)); }
 .cr-item__ico.roll { animation: cr-item-roll .5s cubic-bezier(.2,1.5,.4,1); }
+.cr-item.fuse { border-color: #ffd23f; animation: cr-fuse-blink .25s steps(2) infinite; background: conic-gradient(rgba(255,210,63,.55) calc(var(--fuse, 1) * 360deg), rgba(14,20,52,.6) 0); }
+.cr-fuse { position: absolute; left: 0; width: 96px; bottom: 108px; display: flex; flex-direction: column; align-items: center; pointer-events: none; animation: cr-pop-in .25s ease-out; }
+.cr-fuse__n { font-size: 54px; font-weight: 800; color: #ffd23f; line-height: 1; font-variant-numeric: tabular-nums; }
+.cr-fuse__lbl { font-size: 18px; font-weight: 800; color: #fff; letter-spacing: .06em; }
+.cr-fuse.urgent .cr-fuse__n { color: #ff5d5d; animation: cr-bump .25s ease-out infinite; }
+.cr-banner.shuffle { color: #d68bff; }
+.cr-shuffle-flash { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(circle, rgba(255,255,255,.95), rgba(214,139,255,.6)); }
+.cr-shuffle-flash.anim { animation: cr-flash .5s ease-out both; }
+@keyframes cr-fuse-blink { 50% { border-color: #fff; } }
 .cr-item__empty { width: 40px; height: 40px; border-radius: 10px; border: 3px dashed rgba(255,255,255,.4); }
 .cr-key { position: absolute; right: -8px; bottom: -8px; min-width: 28px; height: 28px; padding: 0 6px; border-radius: 9px; background: #fff; color: var(--cr-ink); font-weight: 800; font-size: 16px; display: grid; place-items: center; box-shadow: 0 3px 0 rgba(0,0,0,.35); }
 .cr-power-slot { position: relative; width: 96px; height: 96px; }
@@ -445,6 +461,8 @@ const CSS = /* css */`
   .cr-pos__n { font-size: 72px; }
   .cr-pos__t { font-size: 26px; margin-bottom: 8px; }
   .cr-timer { left: 16px; top: calc(92px + var(--cr-safe-t)); font-size: 20px; }
+  .cr-lap { left: 16px; top: calc(130px + var(--cr-safe-t)); }
+  .cr-lap__n { font-size: 20px; }
   .cr-hud-coins { right: 76px; top: calc(14px + var(--cr-safe-t)); }
   .cr-hud-pause { right: 14px; top: calc(12px + var(--cr-safe-t)); }
   .cr-progress { top: calc(140px + var(--cr-safe-t)); width: calc(100% - 40px); }

@@ -102,6 +102,7 @@ export function buildRoad(f, ctx) {
 
   buildRails(f, ctx, (i) => (f.ground[i] && (isDeck(i) || f.part[i] === PART.ramp)));
   buildLines(f, ctx);
+  buildEdgeMarkers(f, ctx);
   return { groundMeshes, rampBase };
 }
 
@@ -122,7 +123,7 @@ function buildRails(f, ctx, onRail) {
   for (let i = 0; i < f.N; i += 3) {
     if (!onRail(i)) continue;
     for (const side of [-1, 1]) {
-      if (isLedgeWallSide(f, ctx.def, i, side)) continue;
+      if (isLedgeWallSide(f, ctx.def, i, side) || isOpenSide(f, i, side)) continue;
       posts.push([i, side]);
     }
   }
@@ -141,7 +142,7 @@ function buildRails(f, ctx, onRail) {
 
   const RAIL = [[0.45, 1.05], [0.65, 1.05], [0.65, 1.3], [0.45, 1.3], [0.45, 1.05]];
   for (const side of [-1, 1]) {
-    const runs = runsBy(f, (i) => (onRail(i) && !isLedgeWallSide(f, ctx.def, i, side) ? 'r' : null));
+    const runs = runsBy(f, (i) => (onRail(i) && !isLedgeWallSide(f, ctx.def, i, side) && !isOpenSide(f, i, side) ? 'r' : null));
     for (const run of runs) {
       for (const frames of chunkRun(run.frames, 80)) {
         const geo = sweepGeometry(f, frames, RAIL.length, (i, c, o) => {
@@ -158,6 +159,11 @@ function buildRails(f, ctx, onRail) {
   }
 }
 
+/** Borde sin pared ni baranda (zona de caída). side: -1 izquierda, 1 derecha. */
+export function isOpenSide(f, i, side) {
+  return (f.open[i] & (side < 0 ? 1 : 2)) !== 0;
+}
+
 /** En cornisas, el lado de la pared de roca no lleva baranda. */
 export function isLedgeWallSide(f, def, i, side) {
   if (f.type[i] !== T_NARROW) return false;
@@ -165,11 +171,43 @@ export function isLedgeWallSide(f, def, i, side) {
   return (style === 'ledgeL' && side < 0) || (style === 'ledgeR' && side > 0);
 }
 
+// Balizas de peligro en los bordes sin pared (avisan que ahí te puedes caer; no frenan al kart)
+function buildEdgeMarkers(f, ctx) {
+  const { group, res } = ctx;
+  const spots = [];
+  const every = Math.max(1, Math.round(9 / f.ds));
+  for (let i = 0; i < f.N - 1; i += every) {
+    if (!f.ground[i] || !f.open[i]) continue;
+    for (const side of [-1, 1]) if (isOpenSide(f, i, side)) spots.push([i, side]);
+  }
+  if (!spots.length) return;
+  const geo = res.geo(new THREE.CylinderGeometry(0.13, 0.17, 0.9, 6).translate(0, 0.45, 0));
+  const mat = res.mat(new THREE.MeshStandardMaterial({ color: 0xff3b2f, emissive: 0xff2a10, emissiveIntensity: 0.55, roughness: 0.5 }));
+  const capGeo = res.geo(new THREE.SphereGeometry(0.16, 8, 6).translate(0, 0.95, 0));
+  const capMat = res.mat(new THREE.MeshBasicMaterial({ color: 0xfff1a8 }));
+  const body = new THREE.InstancedMesh(geo, mat, spots.length);
+  const cap = new THREE.InstancedMesh(capGeo, capMat, spots.length);
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3(1, 1, 1);
+  spots.forEach(([i, side], k) => {
+    const lat = side * (f.hw[i] + 0.5);
+    p.set(f.px[i] + f.rx[i] * lat, f.py[i], f.pz[i] + f.rz[i] * lat);
+    m4.compose(p, q, sc);
+    body.setMatrixAt(k, m4);
+    cap.setMatrixAt(k, m4);
+  });
+  for (const im of [body, cap]) {
+    im.computeBoundingSphere();
+    im.name = 'edge-markers';
+    group.add(im);
+    res.disposables.push(im);
+  }
+}
+
 // Línea de salida y de meta (tablero de ajedrez sobre el suelo)
 function buildLines(f, ctx) {
   const { group, res } = ctx;
   const mat = res.mat(new THREE.MeshStandardMaterial({ map: res.tex(checkerTexture()), roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2 }));
-  for (const i of [ctx.startLineIndex, f.finishIndex]) {
+  for (const i of ctx.lineIndices) {
     const w = 2 * (f.hw[i] + ROAD_MARGIN);
     const plane = new THREE.Mesh(res.geo(new THREE.PlaneGeometry(w, 2.4).rotateX(-Math.PI / 2)), mat);
     placeOnFrame(plane, f, i, 0, 0.03);

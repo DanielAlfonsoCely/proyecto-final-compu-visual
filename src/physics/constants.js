@@ -162,3 +162,15 @@ export const V2_DRIFT_GRIP = 5;           // menos agarre: el ángulo de derrape
 export const V2_DRIFT_LAT_ACCEL = 60;
 export const V2_DRIFT_SCRUB = 0.12;       // el derrape apenas frena (arcade)
 export const V2_DRIFT_VISUAL_ANGLE = 0.22; // giro visual extra del morro; el resto ya lo da el deslizamiento real
+
+// --- Caídas y rescate (circuitos con bordes abiertos) ---
+export const FALL_EDGE_MARGIN = 0.8;      // m fuera del ancho jugable para contar como "fuera del borde"
+export const FALL_DETECT_DEPTH = 4;       // m bajo la pista fuera de un borde abierto → rescate
+export const GAP_FALL_DEPTH = 7;          // m bajo la línea del hueco de un salto → rescate
+export const RESCUE_FALL = 0.55;          // s que sigue cayendo antes de la burbuja
+export const RESCUE_CATCH = 0.35;         // s en que la burbuja lo atrapa
+export const RESCUE_FLY = 1.25;           // s de vuelo hasta el punto seguro
+export const RESCUE_DROP = 0.35;          // s de caída final tras reventar la burbuja
+export const RESCUE_HOVER = 2.4;          // m sobre el suelo donde revienta la burbuja
+export const RESCUE_ARC = 10;             // m de altura extra del arco de vuelo
+export const RESCUE_GRACE = 1.0;          // s inmune a golpes al volver
