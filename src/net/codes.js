@@ -1,10 +1,13 @@
 // Códigos de sala e ids aleatorios.
 
 // Brokers MQTT públicos por WebSocket seguro, en orden de preferencia.
+// shiftr va primero: aguanta la carga de una sala completa y es el único en el puerto 443, que pasa
+// por redes Wi-Fi que bloquean puertos raros (universidades, oficinas). broker.emqx.io queda fuera:
+// con salas llenas limita a los clientes que publican seguido y pierde mensajes (30-38 %).
 export const BROKERS = [
-  'wss://broker.emqx.io:8084/mqtt',
-  'wss://broker.hivemq.com:8884/mqtt',
-  'wss://test.mosquitto.org:8081',
+  { url: 'wss://public.cloud.shiftr.io', username: 'public', password: 'public' },
+  { url: 'wss://test.mosquitto.org:8081' },
+  { url: 'wss://broker.hivemq.com:8884/mqtt' },
 ];
 
 // Sin I ni O (se confunden con 1 y 0).
