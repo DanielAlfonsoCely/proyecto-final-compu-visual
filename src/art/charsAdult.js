@@ -731,6 +731,11 @@ export const CHARACTER_DEFS_ADULT = {
       S.ellipsoid(hp(0, 0.31, 0.02), [0.5, 0.03, 0.5], { color: hat, mat: 2, bone: 1, k: 0.02 });
       S.torus(hp(0, 0.35, 0.02), 0.315, 0.035, { color: 0x7a2a2a, mat: 2, bone: 1, k: 0.006 });
       S.sphere(hp(0.04, -0.21, -0.48), 0.026, { color: gold, mat: 3, bone: 1, k: 0.004 });
+      // monóculo de oro en el ojo izquierdo, con cadenita que baja por la mejilla
+      S.torus(hp(-0.16, 0.07, -0.475), 0.105, 0.026, { color: gold, mat: 3, bone: 1, k: 0.004, q: rot(Math.PI / 2, -0.25) });
+      const chain = new THREE.CatmullRomCurve3([[-0.25, -0.01, -0.47], [-0.38, -0.12, -0.4], [-0.42, -0.28, -0.27], [-0.36, -0.42, -0.14]]
+        .map(([x, y, z]) => new THREE.Vector3(...hp(x, y, z))));
+      for (let i = 0; i <= 15; i++) S.sphere(chain.getPoint(i / 15).toArray(), 0.022, { color: gold, mat: 3, bone: 1, k: 0.002 });
       // cadena gruesa de oro
       for (let i = 0; i < 9; i++) {
         const a = -1.2 + (i / 8) * 2.4;
