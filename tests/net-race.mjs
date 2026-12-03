@@ -59,6 +59,9 @@ check(ib.remotes.length === 5, `invitado: 5 remotos (anfitrión + 4 bots) → ${
 
 // a media carrera: dónde ve el invitado al anfitrión vs dónde está el anfitrión
 await A.waitForFunction(() => window.__game.mode.race.player.t > 0.25, null, { timeout: 600000 });
+// la interpolación va en tiempo real: para medir se vuelve a velocidad normal un momento
+for (const p of [A, B]) await p.evaluate(() => { window.__game.timeScale = 1; });
+await A.waitForTimeout(3000);
 const truth = await A.evaluate(() => { const k = window.__game.mode.race.player; return { p: k.position.toArray(), t: k.t, v: k.speed }; });
 const seen = await B.evaluate(() => {
   const r = window.__game.mode.race;
@@ -70,6 +73,7 @@ console.log(`  anfitrión real t=${truth.t.toFixed(3)} v=${truth.v.toFixed(1)} m
 check(truth.t > 0.05 && d < Math.max(12, truth.v * 0.6), 'el invitado ve al anfitrión cerca de su posición real');
 await A.screenshot({ path: 'tests/screenshots/netrace-host.png' });
 await B.screenshot({ path: 'tests/screenshots/netrace-guest.png' });
+for (const p of [A, B]) await p.evaluate(() => { window.__game.timeScale = 4; });
 
 // fin: resultados del anfitrión en ambas páginas
 const results = async (p) => {

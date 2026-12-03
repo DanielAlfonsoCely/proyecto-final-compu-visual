@@ -1,11 +1,15 @@
 // Multijugador en carrera: envía el estado de los karts locales (jugador y, en el anfitrión, bots)
 // y dibuja los karts remotos interpolados un instante en el pasado. No simula a los remotos.
+// Todo se mide en tiempo real (performance.now), no en tiempo de juego: el tiempo de juego se
+// frena cuando un equipo va a pocos fps y descuadraría los envíos y la interpolación.
 import * as THREE from 'three';
 
 const SEND_DT = 1 / 10;   // 10 envíos por segundo, un solo mensaje con todos los karts locales
 const DELAY = 0.2;        // s de retraso de interpolación (> intervalo de envío + jitter de la red)
 const MAX_EXTRA = 0.35;   // s máximos de extrapolación si dejan de llegar estados
 const BUF = 24;
+const OFFSET_RISE = 0.002; // s por estado: cuánto puede subir el desfase si la latencia crece
+const nowS = () => performance.now() / 1000;
 
 const r1 = (x) => Math.round(x * 10) / 10;
 const r2 = (x) => Math.round(x * 100) / 100;
@@ -23,8 +27,7 @@ export function createNetSync({ racers, net, start, loop = false }, cb) {
   const local = racers.filter((r) => !r.remote);
   const remotes = racers.filter((r) => r.remote);
   for (const r of remotes) r.net = { buf: [], offset: null, gone: false };
-  let clock = 0;
-  let sendAcc = SEND_DT;
+  let lastSend = -Infinity;
   let go = false;
   const unsubs = [];
 
@@ -35,11 +38,12 @@ export function createNetSync({ racers, net, start, loop = false }, cb) {
     if (s?.raceId !== raceId) return;
     const r = byNet.get(s.id);
     if (!r?.remote || r.net.gone || !Array.isArray(s.p) || !Array.isArray(s.q)) return;
-    const ts = Number.isFinite(s.ts) ? s.ts : clock;
+    const now = nowS();
+    const ts = Number.isFinite(s.ts) ? s.ts : now;
     // desfase reloj remoto -> local: el mínimo observado (menor latencia), que sube despacio si cambia
-    const off = clock - ts;
+    const off = now - ts;
     const n = r.net;
-    n.offset = n.offset == null || off < n.offset ? off : n.offset + (off - n.offset) * 0.02;
+    n.offset = n.offset == null ? off : Math.min(off, n.offset + OFFSET_RISE);
     const last = n.buf[n.buf.length - 1];
     if (last && ts <= last.ts) return; // fuera de orden
     n.buf.push({
@@ -80,7 +84,7 @@ export function createNetSync({ racers, net, start, loop = false }, cb) {
     const buf = n.buf;
     if (n.gone || !buf.length) return;
     const k = r.kart;
-    const rt = clock - n.offset - DELAY; // tiempo remoto a dibujar
+    const rt = nowS() - n.offset - DELAY; // tiempo remoto a dibujar
     _prev.copy(k.position);
     let a = buf[0], b = null;
     for (let i = buf.length - 1; i >= 0; i--) {
@@ -127,7 +131,7 @@ export function createNetSync({ racers, net, start, loop = false }, cb) {
         v: r1(k.speed), t: r5(k.progress ?? k.t), fl,
       });
     }
-    net.sendStates({ raceId, ts: r3(clock), karts });
+    net.sendStates({ raceId, ts: r3(nowS()), karts });
   }
 
   // la pista terminó de construirse; si el go ya ocurrió mientras cargaba, se arranca igual
@@ -137,10 +141,13 @@ export function createNetSync({ racers, net, start, loop = false }, cb) {
   return {
     get go() { return go; },
     update(dt) {
-      clock += dt;
       for (const r of remotes) applyRemote(r, dt);
-      sendAcc += dt;
-      if (sendAcc >= SEND_DT) { sendAcc %= SEND_DT; sendAll(); }
+      const now = nowS();
+      if (now - lastSend >= SEND_DT) {
+        // sin acumular retraso: a pocos fps se envía en cada frame
+        lastSend = now - lastSend < SEND_DT * 2 ? lastSend + SEND_DT : now;
+        sendAll();
+      }
     },
     sendFinish(r, time) { net.sendFinish(raceId, r.netId, time); },
     dispose() { unsubs.forEach((u) => u()); },

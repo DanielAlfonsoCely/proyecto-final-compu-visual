@@ -46,15 +46,18 @@ export async function openLocalTransport(code, handlers) {
 export async function openMqttTransport(brokerIndex, code, selfId, handlers, timeoutMs = 5000) {
   const mqtt = await loadMqtt();
   const topic = roomTopic(code);
-  const url = BROKERS[brokerIndex];
+  const { url, username, password } = BROKERS[brokerIndex];
 
   const client = mqtt.connect(url, {
+    username,
+    password,
     clientId: `cr_${selfId}_${Math.random().toString(36).slice(2, 8)}`,
     clean: true,
     keepalive: 15,
     connectTimeout: timeoutMs,
     reconnectPeriod: 0, // se activa recién tras la primera conexión
     protocolVersion: 4,
+    queueQoSZero: false, // sin conexión, los estados viejos se descartan en vez de llegar en ráfaga
     will: { topic, payload: JSON.stringify({ type: 'leave', from: selfId }), qos: 0, retain: false },
   });
 
