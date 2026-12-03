@@ -118,7 +118,7 @@ export function buildTrack(trackId) {
   const terrain = buildTerrain(f, ctx);
   const decor = buildDecor(f, ctx, layout);
   const scDress = buildShortcutDressing(shortcuts, ctx);
-  let actors = null;
+  let actors = null, viewer = null;
   const culler = createDistanceCuller(group, CULL_DIST[meta.theme] ?? 500);
 
   const _q = new THREE.Quaternion();
@@ -155,10 +155,10 @@ export function buildTrack(trackId) {
       pickups.update(dt, time);
       terrain.update(dt, time);
       decor.update(dt, time);
-      scDress.update(dt, time, actors);
+      scDress.update(dt, time, actors, viewer);
     },
-    /** Extra: posiciones (Vector3) de los karts, para que las cortinas de los atajos se aparten. */
-    setActors(list) { actors = list; },
+    /** Extra: posiciones (Vector3) de los karts y de la cámara, para que las cortinas de los atajos se aparten. */
+    setActors(list, cameraPos = null) { actors = list; viewer = cameraPos; },
     dispose() {
       decor.dispose?.();
       res.dispose();

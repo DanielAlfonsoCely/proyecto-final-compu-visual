@@ -90,9 +90,9 @@ Cada pista tiene filas de **monedas**, 3–4 filas de **cajas de objeto** y vari
 
 | Pista | Atajo | Ahorro |
 |---|---|---|
-| Pico Escarcha | Grieta escondida: corta por dentro la curva de la cueva | ~90 m |
-| Selva Eco | Sendero de lianas, con un puente colgante | ~70 m |
-| Cañón Brasa | Puente de basalto sobre la lava, con un turbo | ~50 m + turbo |
+| Pico Escarcha | Grieta escondida: corta por dentro la curva de la cueva, con un turbo | ~90 m + turbo |
+| Selva Eco | Sendero de lianas, con un puente colgante y dos turbos | ~80 m + turbos |
+| Cañón Brasa | Puente de basalto sobre la lava, con dos turbos | ~60 m + turbos |
 
 | id | Nombre | Tema | Carácter |
 |---|---|---|---|

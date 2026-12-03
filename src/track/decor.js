@@ -305,6 +305,7 @@ export function buildDecor(f, ctx) {
           const P = side < 0 ? prof.L : prof.R;
           const lat = f.hw[i] + 2.0;
           pos.set(f.px[i] + f.rx[i] * side * lat, f.py[i] + profileHeight(P, i, lat) - 0.1, f.pz[i] + f.rz[i] * side * lat);
+          if (ctx.shortcutBlocks?.(pos.x, pos.z, pos.y)) continue; // no tapar la entrada de un atajo
           // la bandera sale hacia la pista pero queda fuera de la zona jugable
           q.setFromAxisAngle(up, Math.atan2(-f.rz[i], f.rx[i]) + (side < 0 ? Math.PI : 0));
           m.compose(pos, q, sc);
@@ -314,6 +315,7 @@ export function buildDecor(f, ctx) {
           n++;
         }
       });
+      poles.count = flags.count = n;
       for (const im of [poles, flags]) { im.computeBoundingSphere(); im.name = 'decor-slalom-gate'; group.add(im); instMeshes.push(im); }
     }
   }

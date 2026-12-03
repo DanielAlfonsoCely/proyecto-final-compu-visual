@@ -128,8 +128,8 @@ export function buildShortcutDressing(paths, ctx) {
   }
 
   return {
-    update(dt, time, actors) {
-      for (const c of curtains) c.update(dt, time, actors);
+    update(dt, time, actors, viewer) {
+      for (const c of curtains) c.update(dt, time, actors, viewer);
     },
   };
 }
@@ -194,19 +194,19 @@ function buildCurtain(p, ctx) {
   root.updateMatrixWorld(true);
   const inv = root.matrixWorld.clone().invert();
 
-  function update(dt, time, actors) {
+  // empujón de algo cercano (en coordenadas de la cortina: -Z es hacia el atajo); la cámara aparta más ancho
+  const pushFrom = (pos, it, reach, depth, force) => {
+    local.copy(pos).applyMatrix4(inv);
+    const dx = local.x - it.x;
+    if (Math.abs(dx) > reach || Math.abs(local.z) > depth || local.y < -1 || local.y > H + 2) return 0;
+    return (local.z > 0 ? 1 : -1) * (1 - Math.abs(dx) / reach) * force;
+  };
+  function update(dt, time, actors, viewer) {
     const h = Math.min(dt, 0.05);
     for (const it of st) {
-      // empujón de los karts cercanos (en coordenadas de la cortina: -Z es hacia el atajo)
       let push = 0;
-      if (actors) {
-        for (let a = 0; a < actors.length; a++) {
-          local.copy(actors[a]).applyMatrix4(inv);
-          const dx = local.x - it.x;
-          if (Math.abs(dx) > 1.6 || Math.abs(local.z) > 3 || local.y < -1 || local.y > H) continue;
-          push += (local.z > 0 ? 1 : -1) * (1 - Math.abs(dx) / 1.6) * 9;
-        }
-      }
+      if (actors) for (let a = 0; a < actors.length; a++) push += pushFrom(actors[a], it, 1.6, 3, 9);
+      if (viewer) push += pushFrom(viewer, it, 3.2, 4, 30);
       const wind = Math.sin(time * 1.3 + it.phase) * 0.06 + Math.sin(time * 2.9 + it.phase * 0.5) * 0.03;
       it.vel += (push - (it.ang - wind) * 26 - it.vel * 4.5) * h;
       it.ang = Math.max(-1.35, Math.min(1.35, it.ang + it.vel * h));

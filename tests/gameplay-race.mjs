@@ -86,7 +86,7 @@ async function runOnce(n) {
     };
     hook();
   }, { scale, tune: args.tune });
-  await page.goto(`http://localhost:${port}/?track=${track}&char=${char}&autopilot=1`);
+  await page.goto(`http://localhost:${port}/?track=${track}&char=${char}&autopilot=1${args.dificultad ? `&dificultad=${args.dificultad}` : ""}`);
 
   async function shot(name) {
     await page.evaluate(() => { window.__game.renderer.render = window.__render; });
