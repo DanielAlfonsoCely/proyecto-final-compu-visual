@@ -52,16 +52,27 @@ export class Game {
 
   start() {
     this.renderer.setAnimationLoop(() => this.frame());
+    // Con la pestaña oculta el navegador no llama requestAnimationFrame. Un modo con
+    // `runHidden` (carrera en línea) sigue simulando con un temporizador, sin dibujar,
+    // para que los demás no vean su kart (o los bots del anfitrión) congelados.
+    setInterval(() => {
+      if (document.hidden && this.mode?.runHidden) this.frame(false);
+    }, 100);
   }
 
-  frame() {
+  /** @param {boolean} [render] */
+  frame(render = true) {
     const raw = this.clock.getDelta();
-    this.fps = this.fps ? this.fps * 0.95 + (1 / Math.max(raw, 1e-3)) * 0.05 : 60;
-    window.__fps = Math.round(this.fps);
-    const dt = Math.min(raw, 1 / 20) * this.timeScale;
+    if (render) {
+      this.fps = this.fps ? this.fps * 0.95 + (1 / Math.max(raw, 1e-3)) * 0.05 : 60;
+      window.__fps = Math.round(this.fps);
+    }
+    // Un solo jugador: con frames muy lentos el juego va en cámara lenta (máx. 50 ms por frame).
+    // Un modo puede pedir más (`maxDt`) para no quedarse atrás del tiempo real.
+    const dt = Math.min(raw, this.mode?.maxDt ?? 1 / 20) * this.timeScale;
     this.input.update();
     if (!this.paused) this.time += dt;
     this.mode?.update(this.paused ? 0 : dt, this.time);
-    this.renderer.render(this.mode?.scene ?? this.scene, this.camera);
+    if (render) this.renderer.render(this.mode?.scene ?? this.scene, this.camera);
   }
 }
