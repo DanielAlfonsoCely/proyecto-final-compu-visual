@@ -1,8 +1,10 @@
-// Monedas, cajas de objeto y los 4 objetos (cohete, bola de nieve, miel, imán).
+// Monedas, cajas de objeto y los 5 objetos (cohete, bola de nieve, miel, imán y revuelto).
 import * as THREE from 'three';
 import { EVENTS } from '../core/contracts.js';
-import { POWER_CHARGE_PER_COIN } from '../core/data.js';
+import { POWER_CHARGE_PER_COIN, ITEMS } from '../core/data.js';
 import { dT } from './standings.js';
+import { RACE_EVENTS } from './events.js';
+import { createShuffle, SHUFFLE_FUSE } from './shuffle.js';
 
 const COIN_R = 3.0, MAGNET_R = 12, COIN_RESPAWN = 6;
 const BOX_R = 2.2, BOX_RESPAWN = 3;
@@ -15,9 +17,14 @@ const _s = {
 const _m = new THREE.Matrix4();
 const _back = new THREE.Vector3();
 
-/** Reparto de objetos según la posición (0 = 1.º, 1 = último). */
-function rollItem(frac) {
+// ?item=revuelto (u otro id): todas las cajas dan ese objeto (pruebas)
+const FORCED_ITEM = ((id) => (ITEMS[id] ? id : null))(new URLSearchParams(globalThis.location?.search ?? '').get('item'));
+
+/** Reparto de objetos según la posición (0 = 1.º, 1 = último). `shuffle`: si el revuelto puede salir. */
+function rollItem(frac, shuffle) {
+  if (FORCED_ITEM) return FORCED_ITEM;
   const w = [
+    ['revuelto', shuffle ? 0.14 + 0.2 * frac : 0], // ~12 % de 1.º, ~25 % de último
     ['cohete', 0.12 + 0.33 * frac],
     ['bolaNieve', 0.22 + 0.1 * frac],
     ['miel', 0.38 - 0.28 * frac],
@@ -72,9 +79,10 @@ export function createItems(ctx) {
     padLat[i] = p.position.clone().sub(_s.position).dot(_s.right);
   });
 
+  const shuffle = createShuffle(ctx);
   const balls = [];   // bolas de nieve en vuelo
   const traps = [];   // charcos de miel {group,t,lat,owner,grace,life}
-  const self = { coins, traps, boxT, boxLat, padT, padLat, coinT, coinLat, coinGround, coinOrder, coinFrom, coinCount: coins.length };
+  const self = { shuffle, coins, traps, boxT, boxLat, padT, padLat, coinT, coinLat, coinGround, coinOrder, coinFrom, coinCount: coins.length };
 
   function addCharge(r, v) {
     r.charge = Math.min(1, r.charge + v);
@@ -107,7 +115,8 @@ export function createItems(ctx) {
       if (dx * dx + dz * dz > BOX_R * BOX_R || Math.abs(b.position.y - k.position.y) > 3.5) continue;
       b.active = false;
       b.respawnTimer = BOX_RESPAWN;
-      r.item = rollItem((r.position - 1) / Math.max(1, racers.length - 1));
+      r.item = rollItem((r.position - 1) / Math.max(1, racers.length - 1), shuffle.eligible() >= 2);
+      if (r.item === 'revuelto') { r.itemTimer = SHUFFLE_FUSE; r.itemTick = SHUFFLE_FUSE; }
       particles.emit('itemBox', b.position, { count: r.isPlayer ? 22 : 8 });
       game.events.emit(EVENTS.ITEM_PICKUP, { kartId: r.id, itemId: r.item });
       break;
@@ -120,6 +129,7 @@ export function createItems(ctx) {
     if (!item) return false;
     const k = r.kart;
     if (k.frozen || k.finished) return false;
+    if (item === 'revuelto' && !shuffle.start(r)) return false;
     r.item = null;
     game.events.emit(EVENTS.ITEM_USE, { kartId: r.id, itemId: item });
     if (item === 'cohete') {
@@ -216,6 +226,22 @@ export function createItems(ctx) {
         }
       }
     }
+    // mecha del revuelto: si no se usa a tiempo, se pierde
+    for (const r of racers) {
+      if (r.item !== 'revuelto' || r.remote) continue;
+      if (r.kart.finished) { r.item = null; continue; }
+      r.itemTimer -= h;
+      if (r.isPlayer && r.itemTimer <= r.itemTick - (r.itemTick > 1 ? 0.5 : 0.25)) {
+        r.itemTick = r.itemTimer;
+        game.events.emit(RACE_EVENTS.ITEM_TICK, { kartId: r.id, left: Math.max(0, r.itemTimer) });
+      }
+      if (r.itemTimer <= 0) {
+        r.item = null;
+        particles.emit('smoke', r.kart.position, { scale: 0.6 });
+        game.events.emit(RACE_EVENTS.ITEM_LOST, { kartId: r.id, itemId: 'revuelto' });
+      }
+    }
+    shuffle.update(h);
     // temporizadores de efectos del kart
     for (const r of racers) {
       const e = r.kart.effects;
@@ -224,6 +250,7 @@ export function createItems(ctx) {
   };
 
   self.dispose = () => {
+    shuffle.dispose();
     for (const b of balls) scene.remove(b.mesh);
     for (const t of traps) scene.remove(t.group);
     balls.length = 0;

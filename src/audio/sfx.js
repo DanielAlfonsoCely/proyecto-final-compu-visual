@@ -277,6 +277,31 @@ export const SFX_DEFS = {
     return 0.2;
   },
 
+  // Revuelto: tic del contador de 2 s (más agudo al final)
+  itemTick(ctx, out, t, p, o) {
+    const hi = o.urgent ? 1.5 : 1;
+    tone(ctx, out, t, { type: 'square', f: 1760 * hi * p, dur: 0.04, gain: 0.08, filter: { f: 5000 } });
+    tone(ctx, out, t, { type: 'sine', f: 880 * hi * p, dur: 0.06, gain: 0.12 });
+    return 0.08;
+  },
+
+  // Revuelto: remolino que sube y baja + campanitas cruzadas
+  shuffle(ctx, out, t, p) {
+    tone(ctx, out, t, { type: 'sawtooth', f: 160 * p, f2: 1200 * p, sweep: 0.35, dur: 0.4, gain: 0.1, filter: { type: 'bandpass', f: 600, f2: 3000, q: 3 }, vibrato: { rate: 18, depth: 80 } });
+    tone(ctx, out, t + 0.35, { type: 'sawtooth', f: 1200 * p, f2: 200 * p, sweep: 0.35, dur: 0.4, gain: 0.08, filter: { type: 'bandpass', f: 3000, f2: 500, q: 3 } });
+    noise(ctx, out, t, { type: 'bandpass', f: 400, f2: 3500, q: 1.5, dur: 0.8, attack: 0.15, gain: 0.25 });
+    [84, 79, 88, 76, 91].forEach((m, i) => tone(ctx, out, t + 0.3 + i * 0.06, { type: 'triangle', f: mtof(m) * p, dur: 0.2, gain: 0.07 }));
+    tone(ctx, out, t + 0.7, { type: 'sine', f: 220 * p, f2: 660 * p, dur: 0.15, gain: 0.25 });
+    return 0.9;
+  },
+
+  // Revuelto perdido: "puf" que se desinfla
+  fizzle(ctx, out, t, p) {
+    noise(ctx, out, t, { type: 'lowpass', f: 2500, f2: 300, dur: 0.35, gain: 0.25 });
+    tone(ctx, out, t, { type: 'sine', f: 600 * p, f2: 150 * p, dur: 0.3, gain: 0.15 });
+    return 0.4;
+  },
+
   uiClick(ctx, out, t, p) {
     tone(ctx, out, t, { type: 'sine', f: 1500 * p, dur: 0.05, gain: 0.25 });
     tone(ctx, out, t, { type: 'triangle', f: 3000 * p, dur: 0.03, gain: 0.06 });
@@ -315,6 +340,6 @@ export const MAX_VOICES = {
 
 /** Variación aleatoria de pitch (±). Los sonidos "musicales" no varían. */
 export const PITCH_VARIATION = {
-  countdown: 0, go: 0, finish: 0, uiClick: 0.01, uiBack: 0, purchase: 0, error: 0, coin: 0.01,
+  countdown: 0, go: 0, finish: 0, itemTick: 0, uiClick: 0.01, uiBack: 0, purchase: 0, error: 0, coin: 0.01,
 };
 export const DEFAULT_VARIATION = 0.05;

@@ -278,6 +278,51 @@ export function createKart({ id, characterId, stats, position, quaternion }) {
     collideWith(other) {
       collide(kart, other);
     },
+
+    /** Extra (Revuelto): copia en `out` el "lugar" del kart: posición, rumbo, velocidad y progreso. */
+    snapshotPlace(out = {}) {
+      (out.position ??= new THREE.Vector3()).copy(kart.position);
+      (out.velocity ??= new THREE.Vector3()).copy(kart.velocity);
+      (out.groundNormal ??= new THREE.Vector3()).copy(groundNormal);
+      out.heading = heading;
+      out.groundHeight = kart.groundHeight;
+      out.grounded = kart.grounded;
+      out.airTime = kart.airTime;
+      out.t = kart.t;
+      out.lateral = kart.lateral;
+      out.progress = kart.progress;
+      out.safeT = lastValidT;
+      return out;
+    },
+
+    /** Extra (Revuelto): teletransporta el kart a un lugar tomado con snapshotPlace (de otro kart). */
+    placeAt(p, track) {
+      kart.position.copy(p.position);
+      kart.velocity.copy(p.velocity);
+      groundNormal.copy(p.groundNormal);
+      upVis.copy(groundNormal);
+      heading = p.heading;
+      kart.heading = heading;
+      kart.forward.set(-Math.sin(heading), 0, -Math.cos(heading));
+      kart.groundHeight = p.groundHeight;
+      kart.grounded = p.grounded;
+      kart.airTime = p.airTime;
+      kart.t = p.t;
+      kart.lateral = p.lateral;
+      kart.progress = p.progress;
+      kart.lap = Math.max(1, Math.floor(kart.progress) + 1);
+      lastValidT = p.safeT;
+      if (track) sample = track.sample(p.t);
+      kart.pushVelocity?.set(0, 0, 0);
+      steerS = 0;
+      driftYawVis = 0;
+      cancelDrift();
+      if (kart.doingTrick) { kart.doingTrick = false; trickTime = 0; kart.trickProgress = 0; kart.trickRoll = 0; }
+      kart.speed = kart.grounded
+        ? Math.sqrt(Math.max(0, kart.velocity.lengthSq() - kart.velocity.dot(groundNormal) ** 2))
+        : Math.hypot(kart.velocity.x, kart.velocity.z);
+      updateOrientation(0, true);
+    },
   };
   kart.lastBoost = { duration: 0, strength: 0, time: -1, n: 0 };
   kart.lastSpinOut = { duration: 0, time: -1, n: 0 };

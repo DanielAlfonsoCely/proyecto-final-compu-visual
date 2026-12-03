@@ -415,6 +415,8 @@ export function createRace(game, { trackId, characterId, net = null, start = nul
     }
   };
 
+  api.debug = { racers, items }; // para pruebas desde la consola (__game.mode.race.debug)
+
   api.getStandings = () => order.map((r) => ({
     kartId: r.id, characterId: r.kart.characterId, position: r.position, t: r.kart.t,
     progress: progressOf(r), lap: Math.min(LAPS, r.lap), bestLap: r.bestLap,
@@ -428,6 +430,7 @@ export function createRace(game, { trackId, characterId, net = null, start = nul
     time: raceTime,
     coins: player.coins,
     item: player.item,
+    itemTimer: player.item === 'revuelto' ? Math.max(0, player.itemTimer) : null, // mecha del revuelto (s)
     powerCharge: player.charge,
     powerReady: player.charge >= 1,
     phase,

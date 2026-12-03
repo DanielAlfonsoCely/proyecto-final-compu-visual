@@ -76,7 +76,11 @@ export function createHud(game, race, { characterId, touch }) {
   const ringFg = ringEl.querySelector('.ring-fg');
   const powerLbl = h('div', { class: 'cr-power-slot__lbl' }, 'Q');
   const powerSlot = h('div', { class: 'cr-power-slot' }, ringEl, h('div', { class: 'cr-power-slot__ico' }, info.powerIcon), powerLbl);
-  const slots = h('div', { class: 'cr-slots' }, itemBox, powerSlot);
+  // mecha del revuelto: número grande sobre el casillero y anillo que se vacía
+  const fuseN = h('div', { class: 'cr-fuse__n cr-outline' }, '2.0');
+  const fuse = h('div', { class: 'cr-fuse', style: { display: 'none' } }, fuseN, h('div', { class: 'cr-fuse__lbl cr-outline' }, '¡ÚSALO!'));
+  const slots = h('div', { class: 'cr-slots' }, itemBox, powerSlot, fuse);
+  const flash = h('div', { class: 'cr-shuffle-flash', style: { display: 'none' } });
 
   // centro: cuenta y banners; medidor de catapulta; popups
   const center = h('div', { class: 'cr-center' });
@@ -91,7 +95,7 @@ export function createHud(game, race, { characterId, touch }) {
 
   const tc = touch ? createTouchControls(game, { info }) : null;
   const tuto = createTutorial(game, { touch });
-  const el = h('div', { class: `cr-hud${touch ? ' touch' : ''}` }, tc?.el, tuto?.el, pos, timer, lapEl, prog, coinsEl, coinPop, pauseBtn, sp.el, slots, launch, center, popups);
+  const el = h('div', { class: `cr-hud${touch ? ' touch' : ''}` }, tc?.el, tuto?.el, pos, timer, lapEl, prog, coinsEl, coinPop, pauseBtn, sp.el, slots, launch, center, popups, flash);
 
   // ---- utilidades
   function say(text, cls = '') {
@@ -128,6 +132,17 @@ export function createHud(game, race, { characterId, touch }) {
     if (p.final) say('¡ÚLTIMA VUELTA!', 'lap final');
     else say(`VUELTA ${p.lap}/${p.laps}`, 'lap');
     popup(`Vuelta: ${formatTime(p.lapTime)}`, p.lapTime <= p.bestLap ? 'gold' : 'blue', true);
+  });
+  on(RACE_EVENTS.ITEM_LOST, (p) => { if (mine(p)) popup('¡Se te fue el Revuelto!', 'red', true); });
+  on(RACE_EVENTS.SHUFFLE, (p) => {
+    if (p.phase !== 'swap') return;
+    const m = p.moves.find(mine);
+    if (!m) return;
+    flash.style.display = '';
+    replayAnim(flash, 'anim');
+    say('¡REVUELTO!', 'shuffle');
+    if (m.from !== m.to) popup(`${m.from}.º → ${m.to}.º`, m.to < m.from ? 'green' : 'red');
+    else popup(`Sigues ${m.to}.º`, 'blue');
   });
   on(RACE_EVENTS.RESCUE, (p) => { if (mine(p) && p.phase === 'fall') popup('¡Al vacío!', 'red'); });
 
@@ -200,6 +215,16 @@ export function createHud(game, race, { characterId, touch }) {
       itemBox.replaceChildren(it ? itemIco : h('div', { class: 'cr-item__empty' }), h('span', { class: 'cr-key' }, 'E'));
       if (it) { itemIco.textContent = it.icon; replayAnim(itemIco, 'roll'); itemIco.style.animation = 'none'; void itemIco.offsetWidth; itemIco.style.animation = ''; }
       tc?.setItem(it);
+      itemBox.classList.toggle('fuse', itemId === 'revuelto');
+      fuse.style.display = itemId === 'revuelto' ? '' : 'none';
+    }
+    if (itemId === 'revuelto' && s.itemTimer != null) {
+      const ft = s.itemTimer.toFixed(1);
+      if (fuseN.textContent !== ft) {
+        fuseN.textContent = ft;
+        fuse.classList.toggle('urgent', s.itemTimer < 0.75);
+        itemBox.style.setProperty('--fuse', String(Math.max(0, s.itemTimer / 2)));
+      }
     }
 
     // poder

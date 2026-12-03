@@ -87,6 +87,8 @@ export function createPowers(ctx) {
         particles.emit('hit', victim.kart.position, { scale: 1 });
         if (!r.item) {
           r.item = victim.item;
+          r.itemTimer = victim.itemTimer; // el revuelto robado conserva su mecha
+          r.itemTick = victim.itemTick;
           game.events.emit(EVENTS.ITEM_PICKUP, { kartId: r.id, itemId: r.item });
         }
         victim.item = null;

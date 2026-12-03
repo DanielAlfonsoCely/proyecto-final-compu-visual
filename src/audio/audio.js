@@ -15,6 +15,7 @@ const ITEM_SFX = {
   bolaNieve: 'snowball', snowball: 'snowball',
   miel: 'honey', honey: 'honey',
   iman: 'magnet', magnet: 'magnet',
+  revuelto: 'shuffle',
 };
 const POWER_SFX = {
   turbo: 'boost', sismo: 'shockwave', burbuja: 'shield',
@@ -258,6 +259,9 @@ function attach(events, save) {
     const name = p.phase === 'fall' ? 'rescueFall' : p.phase === 'catch' ? 'rescueCatch' : p.phase === 'pop' ? 'rescuePop' : null;
     if (name) play(name, { volume: isPlayer(p) ? 1 : 0.25 });
   });
+  // Revuelto (eventos de src/gameplay/events.js)
+  on('race:itemTick', (p) => { if (isPlayer(p)) play('itemTick', { urgent: p.left < 0.75 }); });
+  on('race:itemLost', (p) => { if (isPlayer(p)) play('fizzle'); });
   on(EVENTS.FINISH, (p) => {
     if (!isPlayer(p) || S.playerFinished) return;
     finishFanfare();
