@@ -30,6 +30,36 @@ export function getMat(kind = 'smooth') {
     case 'glow':
       m = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
       break;
+    case 'sculpt':
+      // malla única de los pilotos esculpidos (sdf.js): el atributo aMat elige por vértice
+      // 0 pelo (ruido de mechones) · 1 franela (cuadros) · 2 tela/cuero mate · 3 brillante (nariz)
+      m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0 });
+      m.onBeforeCompile = (s) => {
+        s.vertexShader = 'attribute vec4 aMat;\nvarying vec4 vMat;\nvarying vec3 vSP;\n' + s.vertexShader
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\n vMat = aMat; vSP = position;');
+        s.fragmentShader = 'varying vec4 vMat;\nvarying vec3 vSP;\n' + `
+          float scHash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+          float scNoise(vec3 p) {
+            vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+            return mix(mix(mix(scHash(i), scHash(i + vec3(1,0,0)), f.x), mix(scHash(i + vec3(0,1,0)), scHash(i + vec3(1,1,0)), f.x), f.y),
+                       mix(mix(scHash(i + vec3(0,0,1)), scHash(i + vec3(1,0,1)), f.x), mix(scHash(i + vec3(0,1,1)), scHash(i + vec3(1,1,1)), f.x), f.y), f.z);
+          }\n` + s.fragmentShader
+          .replace('#include <color_fragment>', `#include <color_fragment>
+            float isFur = vMat.x, isPlaid = vMat.y, isGloss = vMat.w;
+            float fn = scNoise(vSP * vec3(22.0, 7.0, 22.0)) * 0.65 + scNoise(vSP * 60.0) * 0.35;
+            diffuseColor.rgb *= mix(1.0, 0.86 + fn * 0.26, isFur);
+            vec2 cell = fract(vSP.xy / 0.13);
+            float bx = step(cell.x, 0.34), by = step(cell.y, 0.34);
+            float thin = max(step(abs(cell.x - 0.67), 0.03), step(abs(cell.y - 0.67), 0.03));
+            vec3 pl = diffuseColor.rgb * mix(1.0, 0.5, max(bx, by)) * mix(1.0, 0.55, bx * by);
+            pl = mix(pl, vec3(0.08, 0.06, 0.05), thin * 0.6);
+            diffuseColor.rgb = mix(diffuseColor.rgb, pl, isPlaid);`)
+          .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+            roughnessFactor = mix(roughnessFactor, clamp(0.68 + fn * 0.24, 0.0, 1.0), isFur);
+            roughnessFactor = mix(roughnessFactor, 0.92, isPlaid + vMat.z);
+            roughnessFactor = mix(roughnessFactor, 0.28, isGloss);`);
+      };
+      break;
     case 'ice':
       m = new THREE.MeshStandardMaterial({
         vertexColors: true, roughness: 0.1, metalness: 0.1, flatShading: true,

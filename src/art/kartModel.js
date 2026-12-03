@@ -1,9 +1,11 @@
 // Ensambla piloto + kart y lo anima según el estado del Kart de físicas.
 import * as THREE from 'three';
 import { CHARACTERS } from '../core/data.js';
-import { Builder, meshesFrom, getGlowTexture } from './builder.js';
+import { Builder, meshesFrom, getGlowTexture, getMat } from './builder.js';
 import { KART, buildChassis, buildSteeringWheel, wheelGeometries } from './kart.js';
 import { CHARACTER_DEFS, DRIVER_ORIGIN } from './characters.js';
+import { buildTattoos, tattooMesh } from './marks.js';
+import { Sculpt } from './sdf.js';
 
 const HEAD_POS = [0, 0.98, -0.02];
 
@@ -21,13 +23,27 @@ function characterGeometries(ch) {
     def,
     body: make((b) => { buildChassis(b, ch.kartColor, def.accent); def.kart(b, ch); }),
     steer: make((b) => buildSteeringWheel(b)),
-    torso: make((b) => def.torso(b, ch.furColor)),
-    head: make((b) => { def.head(b, ch.furColor); def.browsFn?.(b); }),
+    torso: make((b) => def.torso?.(b, ch.furColor)),
+    head: make((b) => { def.head?.(b, ch.furColor); def.browsFn?.(b); }),
     eyes: make((b) => def.eyes(b)),
-    tail: make((b) => def.tail(b, ch.furColor)),
+    tail: make((b) => def.tail?.(b, ch.furColor)),
     wheelF: wheelGeometries(KART.frontWheel.r, KART.frontWheel.w, def.hub),
     wheelR: wheelGeometries(KART.rearWheel.r, KART.rearWheel.w, def.hub),
   };
+  if (def.sculpt) {
+    // piloto esculpido: cuerpo, cabeza y cola son UNA malla (coordenadas del nodo driver)
+    const S = new Sculpt();
+    def.sculpt(S, ch.furColor);
+    g.sculpt = S.toGeometry(def.sculptCell, { clipBelowY: 0.12 });
+    const hp = def.headPos ?? HEAD_POS;
+    g.torsoInk = buildTattoos({ smooth: g.sculpt }, def.tattoos?.torso);
+    g.headInk = buildTattoos({ smooth: g.sculpt }, def.tattoos?.head);
+    g.headInk?.translate(-hp[0], -hp[1], -hp[2]); // la cabeza los lleva en su propio espacio
+  } else {
+    // tatuajes proyectados sobre el torso y la cabeza ya fusionados
+    g.torsoInk = buildTattoos(g.torso, def.tattoos?.torso);
+    g.headInk = buildTattoos(g.head, def.tattoos?.head);
+  }
   geoCache.set(ch.id, g);
   return g;
 }
@@ -129,10 +145,12 @@ export function createKartModel(characterId) {
   const driver = new THREE.Group();
   driver.position.set(...DRIVER_ORIGIN);
   body.add(driver);
-  driver.add(meshesFrom(G.torso));
+  if (G.torso) driver.add(meshesFrom(G.torso));
+  if (G.torsoInk) driver.add(tattooMesh(G.torsoInk));
   const head = new THREE.Group();
-  head.position.set(...HEAD_POS);
-  head.add(meshesFrom(G.head));
+  head.position.set(...(G.def.headPos ?? HEAD_POS));
+  if (G.head) head.add(meshesFrom(G.head));
+  if (G.headInk) head.add(tattooMesh(G.headInk));
   driver.add(head);
   const eyes = new THREE.Group();
   eyes.position.set(...G.def.eyesPos);
@@ -142,6 +160,24 @@ export function createKartModel(characterId) {
   tail.position.set(...G.def.tailPos);
   if (G.tail) tail.add(meshesFrom(G.tail));
   driver.add(tail);
+  // malla esculpida con esqueleto: los huesos copian la rotación de los grupos head y tail
+  let syncBones = null;
+  if (G.sculpt) {
+    const root = new THREE.Bone();
+    const headBone = new THREE.Bone();
+    const tailBone = new THREE.Bone();
+    headBone.position.copy(head.position);
+    tailBone.position.copy(tail.position);
+    root.add(headBone, tailBone);
+    const skinned = new THREE.SkinnedMesh(G.sculpt, getMat('sculpt'));
+    skinned.add(root);
+    skinned.updateMatrixWorld(true);
+    skinned.bind(new THREE.Skeleton([root, headBone, tailBone]));
+    skinned.castShadow = true;
+    skinned.frustumCulled = false;
+    driver.add(skinned);
+    syncBones = () => { headBone.quaternion.copy(head.quaternion); tailBone.quaternion.copy(tail.quaternion); };
+  }
 
   // ruedas
   const wheels = [];
@@ -359,7 +395,7 @@ export function createKartModel(characterId) {
 
   return {
     group,
-    update,
+    update: syncBones ? (dt, kart) => { update(dt, kart); syncBones(); } : update,
     setIdle(on) { idle = on; },
     parts: { body, driver, head, eyes, tail, wheels, flames, sparks, shield, stars },
   };
