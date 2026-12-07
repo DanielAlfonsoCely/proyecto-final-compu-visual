@@ -230,8 +230,9 @@ export function createRace(game, { trackId, characterId, net = null, start = nul
   const sync = mp ? createNetSync({ racers, net, start: mp, loop: !!track.loop, raceTime: () => raceTime }, {
     onGo() {
       waiting = false;
-      // si el 'go' llegó tarde, la cuenta regresiva se adelanta para salir a la vez que los demás
-      const late = Math.min(3, Math.max(0, performance.now() / 1000 - (net.goWall ?? Infinity)));
+      // si el 'go' llegó tarde (red, o la pestaña ocupada compilando la pista), la cuenta regresiva se
+      // adelanta para salir a la vez que los demás; con más de 3.6 s de retraso se sale directamente
+      const late = Math.min(10, Math.max(0, performance.now() / 1000 - (net.goWall ?? Infinity)));
       goReal = game.realNow() - late * game.timeScale;
       goSkip = late * game.timeScale;
     },
