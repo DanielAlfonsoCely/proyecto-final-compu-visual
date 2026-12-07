@@ -23,8 +23,11 @@ const FORCED_ITEM = ((id) => (ITEMS[id] ? id : null))(new URLSearchParams(global
 /** Reparto de objetos según la posición (0 = 1.º, 1 = último). `shuffle`: si el revuelto puede salir. */
 function rollItem(frac, shuffle) {
   if (FORCED_ITEM) return FORCED_ITEM;
+  // Los otros cuatro pesos suman siempre 1, así que la probabilidad del revuelto es w / (1 + w).
+  // Con w' = w / (6 + 5w) queda en 1/6 de la de un peso w: ~2.0 % de 1.º, ~4.2 % de último.
+  const ws = 0.14 + 0.2 * frac;
   const w = [
-    ['revuelto', shuffle ? 0.14 + 0.2 * frac : 0], // ~12 % de 1.º, ~25 % de último
+    ['revuelto', shuffle ? ws / (6 + 5 * ws) : 0],
     ['cohete', 0.12 + 0.33 * frac],
     ['bolaNieve', 0.22 + 0.1 * frac],
     ['miel', 0.38 - 0.28 * frac],
