@@ -231,7 +231,9 @@ export const EVENTS = {
  * @typedef {Object} NetKartState
  * @property {string} raceId
  * @property {string} id           id del jugador o del bot
- * @property {number} [ts]         reloj del emisor (s), para interpolar
+ * @property {number} [ts]         reloj del emisor (s)
+ * @property {number} [rt]         tiempo de carrera del emisor (s desde su salida): los remotos se
+ *                                 dibujan y ordenan en el mismo tiempo de carrera que el local
  * @property {number[]} p          posición [x,y,z]
  * @property {number[]} q          cuaternión [x,y,z,w]
  * @property {number} v            rapidez m/s
@@ -258,6 +260,7 @@ export const EVENTS = {
  * @property {NetSettings} settings
  * @property {'lobby'|'racing'} phase
  * @property {NetStartInfo|null} currentRace  largada en curso (null en el lobby)
+ * @property {number|null} goWall            momento local (s, performance.now) del 'go'; corregido si el aviso llegó tarde
  * @property {() => Promise<string>} createRoom          conecta, crea la sala y queda de anfitrión; resuelve el código
  * @property {(code:string) => Promise<void>} joinRoom   rechaza con Error('not_found'|'full'|'network')
  * @property {() => void} leave                          sale de la sala y cierra la conexión
@@ -267,7 +270,7 @@ export const EVENTS = {
  * @property {() => void} startRace                           solo anfitrión, en el lobby
  * @property {(raceId:string) => void} sendLoaded             la pista terminó de construirse
  * @property {(s:NetKartState) => void} sendState             un solo kart (atajo de sendStates)
- * @property {(b:{raceId:string, ts:number, karts:NetKartState[]}) => void} sendStates  todos los karts locales; gameplay limita a 10 Hz
+ * @property {(b:{raceId:string, ts:number, rt:number, karts:NetKartState[]}) => void} sendStates  todos los karts locales; gameplay limita a 10 Hz
  * @property {(raceId:string, id:string, time:number) => void} sendFinish  id = propio o de un bot (anfitrión)
  * @property {() => void} backToLobby                         solo anfitrión: phase = 'lobby' para todos
  * @property {(event:NetEvent, fn:Function) => () => void} on  devuelve desuscribir

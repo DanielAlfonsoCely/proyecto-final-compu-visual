@@ -1,32 +1,46 @@
 // Multijugador en carrera: envía el estado de los karts locales (jugador y, en el anfitrión, bots)
-// y dibuja los karts remotos interpolados un instante en el pasado. No simula a los remotos.
-// Todo se mide en tiempo real (performance.now), no en tiempo de juego: el tiempo de juego se
-// frena cuando un equipo va a pocos fps y descuadraría los envíos y la interpolación.
+// y reconstruye los karts remotos. No simula a los remotos.
+//
+// Cada estado lleva el tiempo de carrera del emisor (`rt`, segundos desde su propia salida). Los
+// remotos se dibujan en el tiempo de carrera LOCAL actual: se interpola si ya llegó un estado de ese
+// instante y, si no, se predice desde el último con su velocidad (máx. MAX_PREDICT). Así los dos
+// equipos comparan a todos en el mismo instante de carrera y coinciden en quién va delante, en la
+// pantalla y en el marcador. Antes se dibujaban ~0.3 s en el pasado (latencia + retraso de
+// interpolación) y, con karts parejos, cada uno se veía primero.
+// Las correcciones cuando llega un estado nuevo se suavizan para que no se noten saltos.
 import * as THREE from 'three';
 
-const SEND_DT = 1 / 10;   // 10 envíos por segundo, un solo mensaje con todos los karts locales
-const DELAY = 0.2;        // s de retraso de interpolación (> intervalo de envío + jitter de la red)
-const MAX_EXTRA = 0.35;   // s máximos de extrapolación si dejan de llegar estados
+const SEND_DT = 1 / 10;     // 10 envíos por segundo, un solo mensaje con todos los karts locales
+const MAX_PREDICT = 0.5;    // s máximos de predicción si dejan de llegar estados
+const ERR_DECAY = 8;        // 1/s: rapidez con que se absorbe el error de predicción
+const SNAP_DIST = 10;       // m: un error mayor (respawn, rescate) se corrige de golpe
+const MAX_STEP = 6;         // m entre estados seguidos: más es un salto (no se usa como velocidad)
+const ROT_RATE = 14;        // 1/s: suavizado de la orientación
 const BUF = 24;
-const OFFSET_RISE = 0.002; // s por estado: cuánto puede subir el desfase si la latencia crece
-const nowS = () => performance.now() / 1000;
 
 const r1 = (x) => Math.round(x * 10) / 10;
 const r2 = (x) => Math.round(x * 100) / 100;
 const r3 = (x) => Math.round(x * 1000) / 1000;
 const r5 = (x) => Math.round(x * 100000) / 100000;
+const _pos = new THREE.Vector3();
+const _vel = new THREE.Vector3();
+const _q = new THREE.Quaternion();
 const _prev = new THREE.Vector3();
 
 /**
- * @param {{racers:object[], net:import('../core/contracts.js').NetSession, start:import('../core/contracts.js').NetStartInfo}} o
+ * @param {{racers:object[], net:import('../core/contracts.js').NetSession, start:import('../core/contracts.js').NetStartInfo,
+ *   loop?:boolean, raceTime:() => number}} o
  * @param {{onGo:Function, onLaunch:Function, onFinish:Function, onResults:Function}} cb
  */
-export function createNetSync({ racers, net, start, loop = false }, cb) {
+export function createNetSync({ racers, net, start, loop = false, raceTime }, cb) {
   const raceId = start.raceId;
   const byNet = new Map(racers.map((r) => [r.netId, r]));
   const local = racers.filter((r) => !r.remote);
   const remotes = racers.filter((r) => r.remote);
-  for (const r of remotes) r.net = { buf: [], offset: null, gone: false };
+  for (const r of remotes) {
+    r.net = { buf: [], gone: false, placed: false, fresh: false, err: new THREE.Vector3(), vel: new THREE.Vector3() };
+  }
+  const nowS = () => performance.now() / 1000;
   let lastSend = -Infinity;
   let go = false;
   const unsubs = [];
@@ -37,22 +51,23 @@ export function createNetSync({ racers, net, start, loop = false }, cb) {
   unsubs.push(net.on('state', (s) => {
     if (s?.raceId !== raceId) return;
     const r = byNet.get(s.id);
-    if (!r?.remote || r.net.gone || !Array.isArray(s.p) || !Array.isArray(s.q)) return;
-    const now = nowS();
-    const ts = Number.isFinite(s.ts) ? s.ts : now;
-    // desfase reloj remoto -> local: el mínimo observado (menor latencia), que sube despacio si cambia
-    const off = now - ts;
+    if (!r?.remote || r.net.gone || !Array.isArray(s.p) || !Array.isArray(s.q) || !Number.isFinite(s.rt)) return;
     const n = r.net;
-    n.offset = n.offset == null ? off : Math.min(off, n.offset + OFFSET_RISE);
     const last = n.buf[n.buf.length - 1];
-    if (last && ts <= last.ts) return; // fuera de orden
+    if (last && s.rt < last.rt) return; // fuera de orden
+    if (last && s.rt === last.rt) {
+      // en la cuenta regresiva rt vale 0: vale el más reciente; en carrera es un duplicado
+      if (s.rt > 0 || !(s.ts > last.ts)) return;
+      n.buf.pop();
+    }
     n.buf.push({
-      ts,
+      rt: s.rt, ts: s.ts,
       p: new THREE.Vector3(s.p[0], s.p[1], s.p[2]),
       q: new THREE.Quaternion(s.q[0], s.q[1], s.q[2], s.q[3]).normalize(),
       v: +s.v || 0, t: +s.t || 0, fl: s.fl | 0,
     });
     if (n.buf.length > BUF) n.buf.shift();
+    n.fresh = true;
   }));
   unsubs.push(net.on('finish', (e) => {
     if (e?.raceId !== raceId) return;
@@ -79,39 +94,68 @@ export function createNetSync({ racers, net, start, loop = false }, cb) {
     k.lap = Math.max(1, Math.floor(v) + 1);
   }
 
+  /**
+   * Pose del remoto en el tiempo de carrera `at`: interpolada entre estados o predicha desde el último.
+   * Escribe en _pos/_q/_vel y devuelve {s, prog} (estado de referencia y progreso).
+   */
+  function poseAt(buf, at) {
+    const last = buf[buf.length - 1];
+    const prev = buf.length >= 2 ? buf[buf.length - 2] : null;
+    // velocidad y ritmo de progreso a partir de los dos últimos estados
+    let rate = 0;
+    _vel.set(0, 0, 0);
+    if (prev && last.rt > prev.rt && last.rt - prev.rt < 0.6 && last.p.distanceTo(prev.p) < MAX_STEP * (last.rt - prev.rt) / SEND_DT) {
+      const d = last.rt - prev.rt;
+      _vel.subVectors(last.p, prev.p).divideScalar(d);
+      rate = (last.t - prev.t) / d;
+    }
+    if (at >= last.rt || !prev) {
+      const h = Math.min(Math.max(0, at - last.rt), MAX_PREDICT);
+      _pos.copy(last.p).addScaledVector(_vel, h);
+      _q.copy(last.q);
+      return { s: last, prog: last.t + rate * h };
+    }
+    let i = buf.length - 2;
+    while (i > 0 && buf[i].rt > at) i--;
+    const a = buf[i], b = buf[i + 1];
+    if (at <= a.rt) {
+      _pos.copy(a.p);
+      _q.copy(a.q);
+      return { s: a, prog: a.t };
+    }
+    const u = (at - a.rt) / Math.max(1e-4, b.rt - a.rt);
+    _pos.lerpVectors(a.p, b.p, u);
+    _q.slerpQuaternions(a.q, b.q, u);
+    if (b.rt - a.rt > 1e-4 && b.p.distanceTo(a.p) < MAX_STEP * (b.rt - a.rt) / SEND_DT) _vel.subVectors(b.p, a.p).divideScalar(b.rt - a.rt);
+    return { s: b, prog: a.t + (b.t - a.t) * u };
+  }
+
   function applyRemote(r, dt) {
     const n = r.net;
     const buf = n.buf;
     if (n.gone || !buf.length) return;
     const k = r.kart;
-    const rt = nowS() - n.offset - DELAY; // tiempo remoto a dibujar
+    const last = buf[buf.length - 1];
+    // en la cuenta regresiva (rt = 0) se muestra el último estado tal cual
+    const at = last.rt > 0 ? raceTime() : last.rt;
     _prev.copy(k.position);
-    let a = buf[0], b = null;
-    for (let i = buf.length - 1; i >= 0; i--) {
-      if (buf[i].ts <= rt) { a = buf[i]; b = buf[i + 1] ?? null; break; }
+    const { s, prog } = poseAt(buf, at);
+    if (!n.placed) {
+      n.placed = true;
+      n.err.set(0, 0, 0);
+      k.quaternion.copy(_q);
+    } else if (n.fresh) {
+      // llegó un estado nuevo: lo que se mostraba (avanzado un frame) menos la nueva predicción
+      n.err.copy(_prev).addScaledVector(n.vel, dt).sub(_pos);
+      if (n.err.length() > SNAP_DIST) n.err.set(0, 0, 0);
     }
-    let s = a;
-    if (b) {
-      const u = (rt - a.ts) / Math.max(1e-4, b.ts - a.ts);
-      k.position.lerpVectors(a.p, b.p, u);
-      k.quaternion.slerpQuaternions(a.q, b.q, u);
-      setT(k, a.t + (b.t - a.t) * u);
-      s = b;
-    } else if (buf.length >= 2 && rt > a.ts) {
-      // sin estado nuevo: extrapola poco con la última velocidad conocida
-      const p = buf[buf.length - 2];
-      const u = Math.min(rt - a.ts, MAX_EXTRA) / Math.max(1e-4, a.ts - p.ts);
-      k.position.copy(a.p).addScaledVector(_prev.subVectors(a.p, p.p), u);
-      k.quaternion.copy(a.q);
-      setT(k, a.t);
-    } else {
-      k.position.copy(a.p);
-      k.quaternion.copy(a.q);
-      setT(k, a.t);
-    }
-    if (dt > 0) k.velocity.subVectors(k.position, _prev).divideScalar(dt);
-    // la primera vez evita una velocidad enorme desde la posición de salida
-    if (!n.placed) { n.placed = true; k.velocity.set(0, 0, 0); }
+    n.fresh = false;
+    n.err.multiplyScalar(Math.exp(-ERR_DECAY * dt));
+    n.vel.copy(_vel);
+    k.position.copy(_pos).add(n.err);
+    k.quaternion.slerp(_q, 1 - Math.exp(-ROT_RATE * dt));
+    setT(k, prog);
+    k.velocity.copy(_vel);
     k.speed = s.v;
     k.drifting = !!(s.fl & 4);
     k.boostTimer = s.fl & 8 ? 0.2 : 0;
@@ -131,7 +175,7 @@ export function createNetSync({ racers, net, start, loop = false }, cb) {
         v: r1(k.speed), t: r5(k.progress ?? k.t), fl,
       });
     }
-    net.sendStates({ raceId, ts: r3(nowS()), karts });
+    net.sendStates({ raceId, ts: r3(nowS()), rt: r3(raceTime()), karts });
   }
 
   // la pista terminó de construirse; si el go ya ocurrió mientras cargaba, se arranca igual

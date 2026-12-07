@@ -10,7 +10,7 @@ import { createModels } from './models.js';
 import { makeRacer } from './state.js';
 import { DIFFICULTIES, getDifficulty } from './difficulty.js';
 import { makeBrain, shufflePersonas, launchFor } from './aiBrain.js';
-import { createLaunch } from './launch.js';
+import { createLaunch, COUNTDOWN_S } from './launch.js';
 import { createItems } from './items.js';
 import { createPowers } from './powers.js';
 import { createAI } from './ai.js';
@@ -222,8 +222,19 @@ export function createRace(game, { trackId, characterId, net = null, start = nul
   }
 
   // --- multijugador ---
-  const sync = mp ? createNetSync({ racers, net, start: mp, loop: !!track.loop }, {
-    onGo() { waiting = false; },
+  // En línea el tiempo de carrera se ancla al reloj real desde el 'go': un frame lento (p. ej. al
+  // compilar shaders durante la cuenta) no atrasa el reloj de este equipo respecto al de los demás,
+  // que es la base para dibujar y ordenar a los remotos y para los tiempos de llegada.
+  let goReal = null;
+  let goSkip = 0;
+  const sync = mp ? createNetSync({ racers, net, start: mp, loop: !!track.loop, raceTime: () => raceTime }, {
+    onGo() {
+      waiting = false;
+      // si el 'go' llegó tarde, la cuenta regresiva se adelanta para salir a la vez que los demás
+      const late = Math.min(3, Math.max(0, performance.now() / 1000 - (net.goWall ?? Infinity)));
+      goReal = game.realNow() - late * game.timeScale;
+      goSkip = late * game.timeScale;
+    },
     onLaunch(r) { launch.release(r); },
     onFinish(r, time) {
       r.kart.finished = true;
@@ -346,9 +357,12 @@ export function createRace(game, { trackId, characterId, net = null, start = nul
     if (waiting) {
       launch.update(0, false, human, 0); // karts sobre la catapulta, sin cuenta regresiva
     } else {
-      const n = Math.max(1, Math.ceil(dt / STEP));
-      const h = dt / n;
+      const dtSim = dt + goSkip;
+      goSkip = 0;
+      const n = Math.max(1, Math.ceil(dtSim / STEP));
+      const h = dtSim / n;
       for (let i = 0; i < n; i++) step(h, i === 0, human);
+      if (goReal != null && phase !== 'countdown') raceTime = Math.max(0, game.realTime - goReal - COUNTDOWN_S);
     }
     sync?.update(dt);
 

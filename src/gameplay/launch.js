@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { EVENTS } from '../core/contracts.js';
 
 const WAIT = 0.6;          // s antes del "3"
+/** s desde que empieza la cuenta regresiva hasta el ¡YA! */
+export const COUNTDOWN_S = WAIT + 3;
 const METER_PERIOD = 1.2;  // s del medidor triangular
 const WINDOW = 0.6;        // s tras el ¡YA! para soltar
 const H = 3.5;             // altura de la plataforma (m)

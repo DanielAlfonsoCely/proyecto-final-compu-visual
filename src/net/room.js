@@ -41,6 +41,10 @@ export function createRoomSession({ mode = 'mqtt', name, characterId, timing } =
   let currentRace = null;
   let lastRosterKey = '';
   const lastSeen = new Map();
+  // desfase de reloj por emisor: mínimo de (reloj local − reloj del emisor), o sea diferencia de
+  // relojes + la menor latencia vista. Permite saber cuándo envió el anfitrión el 'go'.
+  const clockOff = new Map();
+  const clockNow = () => performance.now() / 1000;
   let timers = [];
   let downTimer = null;
   let joinWaiter = null; // {resolve, reject} mientras joinRoom espera
@@ -204,14 +208,32 @@ export function createRoomSession({ mode = 'mqtt', name, characterId, timing } =
 
   function sendGo() {
     if (!isHost || !race || race.goDone) return;
-    send({ type: 'go', raceId: race.info.raceId });
-    onGo(race.info.raceId);
+    const off = {};
+    for (const s of humansInRace()) if (clockOff.has(s.id)) off[s.id] = clockOff.get(s.id);
+    send({ type: 'go', raceId: race.info.raceId, ts: clockNow(), off });
+    onGo(race.info.raceId, clockNow());
   }
 
-  function onGo(raceId) {
+  /**
+   * Momento local (s) en que el anfitrión envió el 'go'. clockOff[anfitrión] = relojes + latencia de ida y
+   * el anfitrión manda su clockOff[yo] = −relojes + latencia de vuelta: la suma es la ida y vuelta, y su
+   * mitad estima la latencia. Así todos salen a la vez aunque el aviso llegue tarde (red o pestaña ocupada).
+   */
+  function goMoment(m) {
+    const t = clockNow();
+    const mine = clockOff.get(m.from);
+    if (m.ts === undefined || mine === undefined) return t;
+    const theirs = m.off?.[selfId];
+    const lat = theirs !== undefined ? Math.min(Math.max(0, (mine + theirs) / 2), 1) : 0;
+    return Math.min(t, m.ts + mine - lat);
+  }
+
+  /** @param {number} wall momento local (s, performance.now) en que se dio el 'go' */
+  function onGo(raceId, wall) {
     if (!race || race.info.raceId !== raceId || race.goDone) return;
     race.goDone = true;
     race.goAt = now();
+    race.goWall = wall;
     if (isHost) raceTimeout(T.raceMaxMs, closeRace);
     emit('go', { raceId });
   }
@@ -273,6 +295,12 @@ export function createRoomSession({ mode = 'mqtt', name, characterId, timing } =
     if (!m || m.from === selfId) return;
     if (m.to && m.to !== selfId) return;
     lastSeen.set(m.from, now());
+    if (m.ts !== undefined) {
+      const off = clockNow() - m.ts;
+      const o = clockOff.get(m.from);
+      // el mínimo, que puede subir despacio si la ruta se vuelve más lenta
+      clockOff.set(m.from, o === undefined ? off : Math.min(off, o + 0.002));
+    }
     if (m.raceId && oldRaceIds.has(m.raceId)) return; // carrera vieja
     const fromHost = m.from === hostId;
 
@@ -341,7 +369,7 @@ export function createRoomSession({ mode = 'mqtt', name, characterId, timing } =
         break;
 
       case 'go':
-        if (fromHost) onGo(m.raceId);
+        if (fromHost) onGo(m.raceId, goMoment(m));
         break;
 
       case 'st': {
@@ -351,7 +379,7 @@ export function createRoomSession({ mode = 'mqtt', name, characterId, timing } =
           // solo el propio kart, o los bots del emisor
           if (!slot || (slot.id !== m.from && !slot.id.startsWith(`${m.from}-b`))) continue;
           race.lastT.set(slot.id, k.t);
-          emit('state', { raceId: m.raceId, id: slot.id, ts: m.ts, p: k.p, q: k.q, v: k.v, t: k.t, fl: k.fl });
+          emit('state', { raceId: m.raceId, id: slot.id, ts: m.ts, rt: m.rt, p: k.p, q: k.q, v: k.v, t: k.t, fl: k.fl });
         }
         break;
       }
@@ -428,7 +456,7 @@ export function createRoomSession({ mode = 'mqtt', name, characterId, timing } =
   }
 
   function startLoops() {
-    every(T.pingMs, () => send({ type: 'ping' }));
+    every(T.pingMs, () => send({ type: 'ping', ts: clockNow() }));
     every(T.rosterMs, () => isHost && broadcastRoster());
     every(T.watchMs, watch);
     every(T.resendMs, resendRaceEnd);
@@ -463,6 +491,7 @@ export function createRoomSession({ mode = 'mqtt', name, characterId, timing } =
     currentRace = null;
     lastRosterKey = '';
     lastSeen.clear();
+    clockOff.clear();
   }
 
   // ---------- API pública ----------
@@ -582,11 +611,11 @@ export function createRoomSession({ mode = 'mqtt', name, characterId, timing } =
 
   function sendState(s) {
     if (!s) return;
-    sendStates({ raceId: s.raceId, ts: s.ts, karts: [s] });
+    sendStates({ raceId: s.raceId, ts: s.ts, rt: s.rt, karts: [s] });
   }
 
   /** Todos los karts locales en un único mensaje (menos mensajes = menos throttling del broker). */
-  function sendStates({ raceId, ts, karts } = {}) {
+  function sendStates({ raceId, ts, rt, karts } = {}) {
     if (!race || raceId !== race.info.raceId || !Array.isArray(karts)) return;
     const k = [];
     for (const s of karts) {
@@ -595,7 +624,7 @@ export function createRoomSession({ mode = 'mqtt', name, characterId, timing } =
       if (typeof s.t === 'number') race.lastT.set(s.id, s.t);
       k.push([slot.slot, ...s.p, ...s.q, s.v, s.t, s.fl]);
     }
-    if (k.length) send({ type: 'st', raceId, ts: Number.isFinite(ts) ? ts : now() / 1000, k });
+    if (k.length) send({ type: 'st', raceId, ts: Number.isFinite(ts) ? ts : now() / 1000, rt: Number.isFinite(rt) ? rt : 0, k });
   }
 
   function sendFinish(raceId, id, time) {
@@ -634,6 +663,8 @@ export function createRoomSession({ mode = 'mqtt', name, characterId, timing } =
     get currentRace() { return currentRace; },
     /** raceId de la carrera cuyo 'go' ya ocurrió (o null): evita perder el go si la pista tardó en cargar. */
     get goRaceId() { return race?.goDone ? race.info.raceId : null; },
+    /** momento local (s, performance.now) del 'go' de la carrera en curso, o null */
+    get goWall() { return race?.goDone ? race.goWall : null; },
     get mode() { return mode; },
     get brokerUrl() { return transport?.url ?? null; },
     createRoom,

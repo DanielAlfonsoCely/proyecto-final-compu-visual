@@ -32,6 +32,8 @@ export class Game {
     this.paused = false;
     this.time = 0;
     this.timeScale = 1;
+    /** tiempo real acumulado (× timeScale), sin el recorte por frame lento: reloj de las carreras en línea */
+    this.realTime = 0;
     this.clock = new THREE.Clock();
 
     window.addEventListener('resize', () => this.resize());
@@ -43,6 +45,11 @@ export class Game {
     this.renderer.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+  }
+
+  /** realTime en este instante (entre frames realTime queda en el valor del último frame) */
+  realNow() {
+    return this.realTime + Math.max(0, performance.now() - this.clock.oldTime) / 1000 * this.timeScale;
   }
 
   setMode(mode) {
@@ -63,6 +70,7 @@ export class Game {
   /** @param {boolean} [render] */
   frame(render = true) {
     const raw = this.clock.getDelta();
+    this.realTime += raw * this.timeScale;
     if (render) {
       this.fps = this.fps ? this.fps * 0.95 + (1 / Math.max(raw, 1e-3)) * 0.05 : 60;
       window.__fps = Math.round(this.fps);

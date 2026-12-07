@@ -76,6 +76,8 @@ export function parseMessage(raw) {
     if (!isId(m.to)) return null;
     base.to = m.to;
   }
+  // reloj del emisor (s, performance.now): sirve para estimar el desfase entre equipos
+  if (isNum(m.ts)) base.ts = m.ts;
 
   switch (m.type) {
     case 'ping':
@@ -117,13 +119,23 @@ export function parseMessage(raw) {
     }
 
     case 'loaded':
-    case 'go':
       return isId(m.raceId) ? { ...base, raceId: m.raceId } : null;
 
+    case 'go': {
+      if (!isId(m.raceId)) return null;
+      // off: desfase de reloj que mide el anfitrión para cada jugador {id: s}
+      const off = {};
+      if (m.off && typeof m.off === 'object' && !Array.isArray(m.off)) {
+        for (const [id, v] of Object.entries(m.off).slice(0, RACERS_PER_RACE)) if (isId(id) && isNum(v)) off[id] = v;
+      }
+      return { ...base, raceId: m.raceId, off };
+    }
+
     case 'st': {
-      // Todos los karts de un emisor en un solo mensaje compacto:
+      // Todos los karts de un emisor en un solo mensaje compacto. ts: reloj del emisor;
+      // rt: su tiempo de carrera (s desde su salida).
       // k = [[slot, px,py,pz, qx,qy,qz,qw, v, t, fl], ...]
-      if (!isId(m.raceId) || !isNum(m.ts) || !Array.isArray(m.k) || m.k.length === 0 || m.k.length > RACERS_PER_RACE) return null;
+      if (!isId(m.raceId) || !isNum(m.ts) || !isNum(m.rt) || !Array.isArray(m.k) || m.k.length === 0 || m.k.length > RACERS_PER_RACE) return null;
       const karts = [];
       for (const e of m.k) {
         const a = cleanVec(e, 11);
@@ -133,7 +145,7 @@ export function parseMessage(raw) {
           v: a[8], t: Math.max(0, Math.min(1, a[9])), fl: a[10],
         });
       }
-      return { ...base, raceId: m.raceId, ts: m.ts, karts };
+      return { ...base, raceId: m.raceId, ts: m.ts, rt: m.rt, karts };
     }
 
     case 'finish':
