@@ -438,12 +438,12 @@ const CSS = /* css */`
   .cr-pos { left: 14px; }
   .cr-pos__n { font-size: 72px; }
   .cr-pos__t { font-size: 26px; margin-bottom: 8px; }
-  .cr-timer { left: 16px; top: calc(92px + var(--cr-safe-t)); font-size: 20px; }
-  .cr-lap { left: 16px; top: calc(130px + var(--cr-safe-t)); }
+  .cr-timer { left: 16px; top: calc(156px + var(--cr-safe-t)); font-size: 20px; }
+  .cr-lap { left: auto; right: 16px; top: calc(156px + var(--cr-safe-t)); }
   .cr-lap__n { font-size: 20px; }
   .cr-hud-coins { right: 76px; top: calc(14px + var(--cr-safe-t)); }
   .cr-hud-pause { right: 14px; top: calc(12px + var(--cr-safe-t)); }
-  .cr-progress { top: calc(140px + var(--cr-safe-t)); width: calc(100% - 40px); }
+  .cr-progress { top: calc(112px + var(--cr-safe-t)); width: calc(100% - 40px); }
   .cr-speedo { width: 140px; height: 96px; }
   .cr-speedo__v { font-size: 40px; bottom: 14px; }
   .cr-launch { bottom: 34%; }
@@ -533,7 +533,7 @@ const CSS = /* css */`
   .cr-logo__ch { animation: none; }
 }
 
-.cr-tbtn--back { right: 140px; bottom: calc(40px + var(--cr-safe-b)); width: 72px; height: 72px; background: rgba(14,20,52,.62); font-size: 15px; }
+.cr-tbtn--back { right: 224px; bottom: calc(26px + var(--cr-safe-b)); width: 72px; height: 72px; background: rgba(14,20,52,.62); font-size: 15px; }
 .cr-pause__keys { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; max-width: 360px; }
 .cr-pause__keys span { font-size: 13px; font-weight: 700; padding: 3px 9px; border-radius: 8px; background: rgba(20,28,70,.1); color: var(--cr-ink-2); }
 .cr-launch__lock { display: none; position: absolute; right: 8px; top: 50%; transform: translateY(-50%); font-size: 18px; }
