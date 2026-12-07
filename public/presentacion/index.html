@@ -20,7 +20,7 @@
     top: 0 !important;
   }
 
-  /* ---------- Portada ---------- */
+  /* ---------- Portada / cierre ---------- */
   .cover {
     display: flex; flex-direction: column; justify-content: center;
     height: 100%; padding: 0 7vw;
@@ -32,7 +32,7 @@
     background: linear-gradient(90deg,#ffd23f,#ff8c2b,#e63946);
     -webkit-background-clip: text; background-clip: text; color: transparent;
     font-weight: 900; letter-spacing: -2px; }
-  .cover .tag { font-size: 2.2vw; color: #cbd5e1; margin-top: 1.5vh; max-width: 70%; }
+  .cover .tag { font-size: 2.2vw; color: #cbd5e1; margin-top: 1.5vh; max-width: 72%; }
   .cover .meta { margin-top: 5vh; font-size: 1.4vw; color: #94a3b8; }
   .cover .chips { margin-top: 3vh; display: flex; gap: .8vw; flex-wrap: wrap; }
   .chip { background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.15);
@@ -40,33 +40,39 @@
 
   /* ---------- Diapositiva de personaje ---------- */
   .char {
-    display: grid; grid-template-columns: 34% 66%;
+    display: grid; grid-template-columns: 38% 62%;
     height: 100%; width: 100%;
-    background: linear-gradient(135deg, var(--fur) 0%, #0d1b2a 55%);
+    background: linear-gradient(135deg, var(--fur) 0%, #0d1b2a 58%);
   }
   .char .side {
-    display: flex; flex-direction: column; justify-content: center;
-    padding: 0 3.5vw;
-    background: linear-gradient(180deg, rgba(0,0,0,.15), rgba(0,0,0,.45));
+    position: relative;
+    display: flex; flex-direction: column; justify-content: flex-end;
+    padding: 4vh 3vw;
+    overflow: hidden;
   }
-  .char .avatar {
-    width: 11vw; height: 11vw; border-radius: 50%;
-    display: flex; align-items: center; justify-content: center;
-    font-size: 6vw;
-    border: .4vw solid var(--kart);
-    background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--fur) 70%, white), var(--fur));
-    box-shadow: 0 1vw 3vw rgba(0,0,0,.5);
-    margin-bottom: 2.5vh;
+  /* El render del personaje ocupa el panel izquierdo */
+  .char .side .photo {
+    position: absolute; inset: 0;
+    background-size: cover; background-position: center 42%;
   }
-  .char .name { font-size: 3.6vw; font-weight: 900; margin: 0; color: #fff; line-height: 1; }
-  .char .animal { font-size: 1.5vw; color: rgba(255,255,255,.75); margin: .6vh 0 2vh; text-transform: uppercase; letter-spacing: 2px; }
+  .char .side .photo::after {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(180deg, transparent 40%, rgba(13,27,42,.1) 60%, color-mix(in srgb, var(--fur) 40%, #0d1b2a) 100%);
+  }
+  .char .side .id { position: relative; z-index: 1; }
+  .char .name { font-size: 3.4vw; font-weight: 900; margin: 0; color: #fff; line-height: 1;
+    text-shadow: 0 .2vw 1vw rgba(0,0,0,.6); }
+  .char .animal { font-size: 1.3vw; color: #fff; opacity: .85; margin: .6vh 0 1.6vh;
+    text-transform: uppercase; letter-spacing: 2px; text-shadow: 0 .1vw .6vw rgba(0,0,0,.7); }
   .char .power {
     display: inline-block; align-self: flex-start;
     background: var(--kart); color: #0d1b2a; font-weight: 800;
-    padding: .8vh 1.4vw; border-radius: .8vw; font-size: 1.5vw;
-    box-shadow: 0 .4vw 1.5vw rgba(0,0,0,.4);
+    padding: .8vh 1.4vw; border-radius: .8vw; font-size: 1.4vw;
+    box-shadow: 0 .4vw 1.5vw rgba(0,0,0,.5);
   }
-  .char .power small { display: block; font-weight: 600; font-size: .95vw; opacity: .8; margin-top: .3vh; }
+  .char .power small { display: block; font-weight: 600; font-size: .9vw; opacity: .8; margin-top: .3vh; }
+  /* Badge claro cuando el color del kart es oscuro (Misu) */
+  .char.dark-badge .power { color: #fff; }
 
   .char .main {
     display: flex; flex-direction: column; justify-content: center;
@@ -74,35 +80,39 @@
   }
   .char .topic {
     font-size: 1.3vw; letter-spacing: 3px; text-transform: uppercase;
-    color: var(--kart); font-weight: 700; margin-bottom: 1.5vh;
+    color: var(--kart); font-weight: 700; margin-bottom: 2vh;
   }
-  .char .quote {
-    font-size: 2.1vw; line-height: 1.5; color: #f1f5f9; font-weight: 500;
-    border-left: .4vw solid var(--kart); padding-left: 2vw; font-style: italic;
+  .char .lead {
+    font-size: 2vw; line-height: 1.5; color: #f1f5f9; font-weight: 500; margin: 0;
   }
-  .char .quote b { color: var(--accent, #ffd23f); font-style: normal; }
+  .char .lead b { color: var(--accent); font-weight: 700; }
   .char ul { margin-top: 3.5vh; font-size: 1.35vw; color: #cbd5e1; line-height: 1.9; list-style: none; padding: 0; }
+  .char ul li { margin-bottom: .4vh; }
   .char ul li::before { content: "▸"; color: var(--kart); margin-right: 1vw; }
+  .char ul b { color: #fff; }
 
   /* ---------- Diapositiva de pista con captura ---------- */
   .track { position: relative; height: 100%; width: 100%; }
   .track img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   .track .scrim { position: absolute; inset: 0;
-    background: linear-gradient(90deg, rgba(13,27,42,.92) 0%, rgba(13,27,42,.55) 40%, transparent 70%); }
-  .track .caption { position: absolute; left: 5vw; top: 50%; transform: translateY(-50%); max-width: 45%; }
-  .track .caption h2 { font-size: 3.5vw; margin: 0; color: #fff; }
-  .track .caption p { font-size: 1.5vw; color: #cbd5e1; line-height: 1.6; }
+    background: linear-gradient(90deg, rgba(13,27,42,.94) 0%, rgba(13,27,42,.6) 42%, transparent 72%); }
+  .track .caption { position: absolute; left: 5vw; top: 50%; transform: translateY(-50%); max-width: 46%; }
+  .track .caption h2 { font-size: 3.2vw; margin: 0 0 1vh; color: #fff; }
+  .track .caption p { font-size: 1.45vw; color: #e2e8f0; line-height: 1.6; }
+  .track .caption .how { font-size: 1.2vw; color: #94a3b8; margin-top: 2vh; border-top: 1px solid rgba(255,255,255,.2); padding-top: 1.5vh; }
 
-  /* ---------- Diapositiva de proceso ---------- */
-  .process { display: flex; flex-direction: column; justify-content: center; height: 100%; padding: 0 7vw;
+  /* ---------- Diapositiva de arquitectura ---------- */
+  .arch { display: flex; flex-direction: column; justify-content: center; height: 100%; padding: 0 6vw;
     background: linear-gradient(160deg, #0d1b2a, #1b263b); }
-  .process h2 { font-size: 3.5vw; margin: 0 0 1vh; color: var(--accent); }
-  .process .sub { color: #94a3b8; font-size: 1.5vw; margin-bottom: 4vh; }
-  .waves { display: grid; grid-template-columns: repeat(4,1fr); gap: 1.5vw; }
-  .wave { background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.12); border-radius: 1vw; padding: 2.5vh 1.5vw; }
-  .wave h3 { color: var(--accent); margin: 0 0 1vh; font-size: 1.5vw; }
-  .wave p { color: #cbd5e1; font-size: 1.2vw; line-height: 1.5; margin: 0; }
-  .wave .n { font-size: .95vw; letter-spacing: 2px; color: #64748b; text-transform: uppercase; }
+  .arch h2 { font-size: 3.2vw; margin: 0 0 1vh; color: var(--accent); }
+  .arch .sub { color: #94a3b8; font-size: 1.4vw; margin-bottom: 3.5vh; max-width: 75%; }
+  .mods { display: grid; grid-template-columns: repeat(4,1fr); gap: 1.2vw; }
+  .mod { background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.12); border-radius: 1vw; padding: 2.2vh 1.3vw; }
+  .mod h3 { color: var(--accent); margin: 0 0 .8vh; font-size: 1.35vw; }
+  .mod code { color: #7dd3fc; font-size: .95vw; display: block; margin-bottom: 1vh; }
+  .mod p { color: #cbd5e1; font-size: 1.05vw; line-height: 1.5; margin: 0; }
+  .arch .foot { margin-top: 3.5vh; font-size: 1.25vw; color: #cbd5e1; }
+  .arch .foot b { color: var(--accent); }
 
   .reveal .slide-number { font-size: 1rem; }
 </style>
@@ -114,36 +124,36 @@
   <section data-background-color="#0d1b2a">
     <div class="cover">
       <h1>CUMBRE RUSH</h1>
-      <div class="tag">Un juego original de karts cuesta abajo en 3D, construido con agentes de IA orquestados.</div>
+      <div class="tag">Un juego original de karts cuesta abajo en 3D para navegador. Todo procedural: modelos, pistas, audio y multijugador, construidos desde cero.</div>
       <div class="chips">
         <span class="chip">Three.js</span>
         <span class="chip">Vite</span>
         <span class="chip">WebAudio</span>
-        <span class="chip">MQTT · Multijugador</span>
+        <span class="chip">MQTT · WebSocket</span>
         <span class="chip">13 personajes · 4 pistas</span>
       </div>
-      <div class="meta">Computación Visual · UNAL · 2026-2 &nbsp;—&nbsp; Y ahora que lo cuente el reparto 👇</div>
+      <div class="meta">Computación Visual · UNAL · 2026-2 &nbsp;—&nbsp; Nos cuenta el reparto 👇</div>
     </div>
   </section>
 
-  <!-- TUKO: qué es el juego -->
+  <!-- TUKO: panorama técnico -->
   <section data-background-color="#0d1b2a">
     <div class="char" style="--fur:#9be33a; --kart:#ffd23f;">
       <div class="side">
-        <div class="avatar">🦎</div>
-        <h2 class="name">Tuko</h2>
-        <div class="animal">Geco · poder Lengüetazo Turbo</div>
-        <span class="power">¿Qué construimos?<small>el panorama general</small></span>
+        <div class="photo" style="background-image:url('img/char-tuko.png')"></div>
+        <div class="id">
+          <h2 class="name">Tuko</h2>
+          <div class="animal">Geco</div>
+          <span class="power">El panorama técnico<small>arquitectura general</small></span>
+        </div>
       </div>
       <div class="main">
-        <div class="topic">El juego</div>
-        <div class="quote">"Soy rápido, así que arranco yo. Hicimos <b>Cumbre Rush</b>: carreras de karts
-          <b>cuesta abajo</b> en 3D, todo original, corriendo en el navegador. Tres vueltas, seis corredores,
-          derrapes, saltos, cuevas y abismos."</div>
+        <div class="topic">Cómo está armado el proyecto</div>
+        <p class="lead">Arranco yo con la foto completa. Cumbre Rush corre entero en el navegador con <b>Three.js</b> para el render WebGL y <b>Vite</b> para empaquetar. No hay ni un asset descargado: todo se genera por código al cargar.</p>
         <ul>
-          <li>Todo <b>procedural</b>: ni un solo asset externo (modelos en Three.js, audio sintetizado)</li>
-          <li>El kart acelera solo en bajada: tú <b>solo diriges</b> y buscas la mejor línea</li>
-          <li>4 pistas · 13 personajes · items, poderes y multijugador online</li>
+          <li>Código dividido en <b>módulos independientes</b>: físicas, pistas, arte, audio, juego, interfaz y red</li>
+          <li>Cada módulo expone una <b>API acordada</b> (contratos JSDoc); los demás la consumen sin saber cómo está hecha por dentro</li>
+          <li>Objetivo de rendimiento: <b>60 FPS</b> en una laptop normal, con geometrías y materiales reutilizados</li>
         </ul>
       </div>
     </div>
@@ -153,63 +163,66 @@
   <section data-background-color="#0d1b2a">
     <div class="char" style="--fur:#8e5cc4; --kart:#2ec4b6;">
       <div class="side">
-        <div class="avatar">🐀</div>
-        <h2 class="name">Mora</h2>
-        <div class="animal">Topo · poder Sismo</div>
-        <span class="power">Físicas del kart<small>src/physics</small></span>
+        <div class="photo" style="background-image:url('img/char-mora.png')"></div>
+        <div class="id">
+          <h2 class="name">Mora</h2>
+          <div class="animal">Topo</div>
+          <span class="power">Motor de físicas<small>src/physics</small></span>
+        </div>
       </div>
       <div class="main">
-        <div class="topic">Cómo se mueve</div>
-        <div class="quote">"Yo vivo pegada al suelo, lo mío es la física. Afinamos una <b>sensación arcade</b>:
-          velocidad base de 29 m/s, gravedad fuerte de 28 m/s², y la bajada te regala velocidad."</div>
+        <div class="topic">Cómo se mueve el kart</div>
+        <p class="lead">Lo mío es la simulación. El kart no usa un motor de físicas externo: integramos a mano posición, velocidad y rumbo cada frame, con gravedad de 28 m/s² y una velocidad base de 29 m/s.</p>
         <ul>
-          <li>Cámara de persecución con <b>FOV dinámico</b> (70° → 92° con boost)</li>
-          <li>Chocar no te detiene: rebota suave y quita algo de velocidad</li>
-          <li>Todo medido con <b>telemetría</b> (sin render) para cuadrar carreras de 60–90 s</li>
+          <li>El suelo se detecta con <b>raycast</b> hacia abajo contra las mallas de la pista; si no hay suelo, el kart entra en modo aire</li>
+          <li>El derrape fija una dirección y acumula carga para el mini-turbo; los choques con pared se resuelven con un rebote suave</li>
+          <li>Todo se calibró con <b>telemetría sin render</b>: cientos de carreras simuladas para medir tiempos, caídas de velocidad y respawns</li>
         </ul>
       </div>
     </div>
   </section>
 
-  <!-- CHISPA: derrape -->
+  <!-- CHISPA: cámara y render -->
   <section data-background-color="#0d1b2a">
     <div class="char" style="--fur:#ff8c2b; --kart:#e63946;">
       <div class="side">
-        <div class="avatar">🦊</div>
-        <h2 class="name">Chispa</h2>
-        <div class="animal">Zorro · poder Burbuja</div>
-        <span class="power">Derrape y mini-turbos<small>la técnica para ganar</small></span>
+        <div class="photo" style="background-image:url('img/char-chispa.png')"></div>
+        <div class="id">
+          <h2 class="name">Chispa</h2>
+          <div class="animal">Zorro</div>
+          <span class="power">Cámara y render<small>el ojo del juego</small></span>
+        </div>
       </div>
       <div class="main">
-        <div class="topic">Derrapar bien</div>
-        <div class="quote">"Astuta como soy, te enseño el truco: mantén <b>Espacio</b> en la curva y derrapa.
-          Cuanto más cargas, mejor el turbo al soltar: <b>azul</b> a 0.7 s, <b>naranja</b> a 1.5 s."</div>
+        <div class="topic">Cómo se dibuja la escena</div>
+        <p class="lead">Rápida de vista, me toca la cámara. Es una cámara de persecución que sigue al kart con suavizado, y el campo de visión cambia solo con la velocidad para dar sensación de arrastre.</p>
         <ul>
-          <li>La dirección del derrape queda fija: el mismo lado cierra la curva, el contrario la abre</li>
-          <li>Chispas de partículas azul/naranja según el nivel de carga</li>
-          <li>Afinado por "sensación", no solo por números: se probó frame a frame</li>
+          <li>El <b>FOV</b> sube de 70° a 85° con la velocidad y hasta 92° con boost</li>
+          <li>Render con <b>sombras suaves</b> (PCF), tone mapping ACES y niebla atmosférica por tema</li>
+          <li>El sol de la escena sigue a la cámara para que las <b>sombras</b> siempre caigan cerca del jugador</li>
         </ul>
       </div>
     </div>
   </section>
 
-  <!-- BRUNO: pistas (con captura pico) -->
+  <!-- BRUNO: generación de pistas -->
   <section data-background-color="#0d1b2a">
     <div class="char" style="--fur:#8b5a2b; --kart:#2d6a4f;">
       <div class="side">
-        <div class="avatar">🐻</div>
-        <h2 class="name">Bruno</h2>
-        <div class="animal">Oso · poder Embestida</div>
-        <span class="power">Las pistas<small>src/track</small></span>
+        <div class="photo" style="background-image:url('img/char-bruno.png')"></div>
+        <div class="id">
+          <h2 class="name">Bruno</h2>
+          <div class="animal">Oso</div>
+          <span class="power">Generación de pistas<small>src/track</small></span>
+        </div>
       </div>
       <div class="main">
-        <div class="topic">Mundos generados por código</div>
-        <div class="quote">"Grande y fuerte, yo cargo con el terreno. Las pistas no se dibujan a mano:
-          nacen de una <b>spline central</b> y una lista de tramos, y el código cierra el circuito solo."</div>
+        <div class="topic">Cómo se generan los mapas</div>
+        <p class="lead">Grande y fuerte, cargo con el terreno. Las pistas no se modelan a mano: cada una es una <b>lista de tramos</b> (recto, curva, salto, cueva…) que un generador convierte en una <b>spline central</b> integrando rumbo y pendiente metro a metro.</p>
         <ul>
-          <li>6 tipos de tramo: abierto, estrecho, cueva, salto, boost y slalom</li>
-          <li>Decoración determinista con <b>InstancedMesh</b> (árboles, rocas, cristales)</li>
-          <li><b>Atajos ocultos</b> tras cortinas, puentes sin baranda y culling por distancia</li>
+          <li>Con <b>loop</b>, el código calcula solo la subida que cierra el circuito y reparte el error de cierre por toda la vuelta</li>
+          <li>La carretera, las paredes, los saltos y las cuevas se construyen como geometría alrededor de esa spline</li>
+          <li>La decoración se siembra con un <b>PRNG de semilla fija</b> (determinista) y se dibuja con <b>InstancedMesh</b> por trozos de 150 m</li>
         </ul>
       </div>
     </div>
@@ -222,50 +235,53 @@
       <div class="scrim"></div>
       <div class="caption">
         <h2>❄️ Pico Escarcha</h2>
-        <p>Montaña nevada: pinos, cristales de hielo y nieve cayendo. La catapulta de salida y el HUD completo, en acción.</p>
+        <p>Montaña nevada: pinos, cristales de hielo y nieve cayendo.</p>
+        <div class="how">Mismo generador, distinto tema. El entorno (cielo, niebla, props, paleta) se elige por datos; la geometría de la pista es idéntica en cualquier tema.</div>
       </div>
     </div>
   </section>
 
-  <!-- NILO: saltos / aire -->
+  <!-- NILO: saltos / balística -->
   <section data-background-color="#0d1b2a">
     <div class="char" style="--fur:#3a86ff; --kart:#ff9f1c;">
       <div class="side">
-        <div class="avatar">🐸</div>
-        <h2 class="name">Nilo</h2>
-        <div class="animal">Rana · poder Superbrinco</div>
-        <span class="power">Saltos y aire<small>trucos y rescate</small></span>
+        <div class="photo" style="background-image:url('img/char-nilo.png')"></div>
+        <div class="id">
+          <h2 class="name">Nilo</h2>
+          <div class="animal">Rana</div>
+          <span class="power">Saltos y balística<small>src/track/ballistics</small></span>
+        </div>
       </div>
       <div class="main">
-        <div class="topic">Cuando despegas</div>
-        <div class="quote">"¡Para saltar llámame a mí! En el aire puedes hacer un <b>truco</b> (barrel roll):
-          si aterrizas completándolo, te llevas un boost; si lo dejas a medias, pierdes velocidad."</div>
+        <div class="topic">Cómo se diseñan los saltos</div>
+        <p class="lead">Para saltar, me llaman a mí. Cada salto se diseña con <b>física balística</b>: dada una velocidad mínima de cruce y la misma gravedad del kart, el código calcula el tamaño del hueco y dibuja el aterrizaje como una curva que encaja con el ángulo de caída.</p>
         <ul>
-          <li>Rampas con hueco sin suelo: cruzas volando o caes al abismo</li>
-          <li>Si te caes, un <b>rescate en burbuja</b> te devuelve al último punto seguro</li>
-          <li>Aterrizar alineado conserva la velocidad; muy inclinado, la pierdes</li>
+          <li>Así se garantiza que el salto sea <b>cruzable</b> a cierta velocidad sin caer al abismo</li>
+          <li>Se afinó salto por salto hasta llegar a <b>cero respawns</b> con el piloto automático de prueba</li>
+          <li>El rescate en burbuja detecta la caída y devuelve el kart al último punto seguro de la spline</li>
         </ul>
       </div>
     </div>
   </section>
 
-  <!-- KIKO: arte / partículas -->
+  <!-- KIKO: personajes SDF -->
   <section data-background-color="#0d1b2a">
     <div class="char" style="--fur:#8d99ae; --kart:#7b2cbf;">
       <div class="side">
-        <div class="avatar">🦝</div>
-        <h2 class="name">Kiko</h2>
-        <div class="animal">Mapache · poder Bomba de humo</div>
-        <span class="power">Arte procedural<small>src/art</small></span>
+        <div class="photo" style="background-image:url('img/char-kiko.png')"></div>
+        <div class="id">
+          <h2 class="name">Kiko</h2>
+          <div class="animal">Mapache</div>
+          <span class="power">Modelado de personajes<small>src/art/sdf</small></span>
+        </div>
       </div>
       <div class="main">
-        <div class="topic">Todo esculpido en código</div>
-        <div class="quote">"Yo me encargo del estilo. Cada personaje es <b>una sola malla esculpida por código</b>
-          (SDF + Surface Nets), low-poly y colorido. Ningún modelo viene de fuera."</div>
+        <div class="topic">Cómo se crean los personajes</div>
+        <p class="lead">Yo me encargo del estilo. Ninguno de nosotros viene de un archivo: cada piloto se describe como un <b>campo de distancia con signo (SDF)</b> hecho de primitivas (esferas, elipsoides, cápsulas) fundidas con uniones suaves.</p>
         <ul>
-          <li>Karts optimizados de ~25k a ~7k triángulos para llegar a 60 FPS</li>
-          <li>Partículas por tema: nieve, hojas, brasas, polvo de derrape y aterrizaje</li>
-          <li>Props reutilizados con InstancedMesh; nada se crea dentro del loop</li>
+          <li>Ese campo se convierte en <b>una sola malla continua</b> con <i>surface nets</i>, una variante de marching cubes con superficies suaves</li>
+          <li>Cada vértice lleva color, material (pelo, tela, cuero) y <b>pesos de hueso</b> para animar al piloto</li>
+          <li>Karts optimizados de ~25k a ~7k triángulos para sostener los 60 FPS</li>
         </ul>
       </div>
     </div>
@@ -278,7 +294,8 @@
       <div class="scrim"></div>
       <div class="caption">
         <h2>🌴 Selva Eco</h2>
-        <p>Árboles gigantes, hongos, flores y ruinas. Mismo motor, otro tema: todo el entorno cambia por datos.</p>
+        <p>Árboles gigantes, hongos, flores y ruinas sobre un templo.</p>
+        <div class="how">Los props se reparten en tres bandas (cerca, medio, lejos) según el perfil del terreno a cada lado, sin solaparse ni caer sobre la pista.</div>
       </div>
     </div>
   </section>
@@ -287,85 +304,89 @@
   <section data-background-color="#0d1b2a">
     <div class="char" style="--fur:#2b3a55; --kart:#4cc9f0;">
       <div class="side">
-        <div class="avatar">🐧</div>
-        <h2 class="name">Pipo</h2>
-        <div class="animal">Pingüino · poder Ventisca</div>
-        <span class="power">Audio<small>src/audio</small></span>
+        <div class="photo" style="background-image:url('img/char-pipo.png')"></div>
+        <div class="id">
+          <h2 class="name">Pipo</h2>
+          <div class="animal">Pingüino</div>
+          <span class="power">Síntesis de audio<small>src/audio</small></span>
+        </div>
       </div>
       <div class="main">
-        <div class="topic">Sonido sin un solo archivo</div>
-        <div class="quote">"Frío pero afinado: todo el sonido es <b>sintetizado con WebAudio</b>.
-          El motor sube de tono con la velocidad, y cada pista tiene su música en bucle."</div>
+        <div class="topic">Cómo suena sin un solo archivo</div>
+        <p class="lead">Frío pero afinado. Todo el sonido se genera en tiempo real con <b>WebAudio</b>: osciladores, ruido blanco y envolventes. No se descarga ni un MP3.</p>
         <ul>
-          <li>Efectos sintetizados: derrape, boost, moneda, salto, choque, cuenta regresiva</li>
-          <li>Música procedural por tema, mezclada en tiempo real</li>
-          <li>Cero megas de audio descargado: todo nace de osciladores</li>
+          <li>El motor es un oscilador cuya frecuencia sube con la velocidad; los efectos usan envolventes <b>ADSR</b> y percusivas</li>
+          <li>La música de cada pista se arma con patrones y se mezcla en vivo</li>
+          <li>Funciona igual con un contexto de audio en vivo o uno <i>offline</i>, lo que permite <b>medir los niveles</b> en las pruebas</li>
         </ul>
       </div>
     </div>
   </section>
 
-  <!-- LILA: items -->
+  <!-- LILA: objetos y poderes -->
   <section data-background-color="#0d1b2a">
     <div class="char" style="--fur:#f4c6dc; --kart:#f15bb5;">
       <div class="side">
-        <div class="avatar">🐰</div>
-        <h2 class="name">Lila</h2>
-        <div class="animal">Conejo · poder Zanahorias</div>
-        <span class="power">Objetos de carrera<small>las cajas ?</small></span>
+        <div class="photo" style="background-image:url('img/char-lila.png')"></div>
+        <div class="id">
+          <h2 class="name">Lila</h2>
+          <div class="animal">Conejo</div>
+          <span class="power">Objetos y poderes<small>src/gameplay</small></span>
+        </div>
       </div>
       <div class="main">
-        <div class="topic">Lo que recoges en pista</div>
-        <div class="quote">"Rápida y pícara, me quedo con los objetos. Las <b>cajas giratorias</b> te dan uno:
-          cohete, bola de nieve, charco de miel o imán. Guardas uno y lo sueltas en el momento justo."</div>
+        <div class="topic">Cómo funcionan items y poderes</div>
+        <p class="lead">Me quedo con los objetos, así que yo los explico. Items y poderes son <b>efectos con temporizador</b> sobre el estado del kart: un boost, un escudo, un proyectil que sigue la spline, una trampa que se suelta detrás.</p>
         <ul>
-          <li>El reparto es justo: quien va último tiene más chance de cohete</li>
-          <li>Además, cada personaje tiene su <b>poder</b> que se carga con tiempo y monedas</li>
-          <li>13 poderes distintos: turbo, sismo, escudo, humo, rayo, zarpazo…</li>
+          <li>Todo se comunica por un <b>bus de eventos</b>: el juego emite, y arte, audio e interfaz reaccionan</li>
+          <li>El reparto de items depende de tu <b>posición</b> en carrera (el último tiene más chance de cohete)</li>
+          <li>13 poderes distintos, cada uno es una función que modifica el mundo por unos segundos</li>
         </ul>
       </div>
     </div>
   </section>
 
-  <!-- TOTO: IA rival -->
+  <!-- TOTO: rivales -->
   <section data-background-color="#0d1b2a">
     <div class="char" style="--fur:#7cb518; --kart:#8d5524;">
       <div class="side">
-        <div class="avatar">🐢</div>
-        <h2 class="name">Toto</h2>
-        <div class="animal">Tortuga · poder Caparazón</div>
-        <span class="power">IA rival y balance<small>src/gameplay</small></span>
+        <div class="photo" style="background-image:url('img/char-toto.png')"></div>
+        <div class="id">
+          <h2 class="name">Toto</h2>
+          <div class="animal">Tortuga</div>
+          <span class="power">Rivales por computador<small>src/gameplay/ai</small></span>
+        </div>
       </div>
       <div class="main">
-        <div class="topic">Rivales que dan pelea</div>
-        <div class="quote">"Lento pero seguro: yo pienso la estrategia. Los 5 rivales son <b>IA</b> que derrapa,
-          usa poderes y decide si toma los atajos. La dificultad sube con cada pista."</div>
+        <div class="topic">Cómo piensan los rivales</div>
+        <p class="lead">Lento pero con cabeza. Los cinco rivales son <b>pilotos por computador</b> que leen la spline: miran el tramo que viene, eligen una línea, derrapan en las curvas cerradas y deciden si toman los atajos.</p>
         <ul>
-          <li>IA <b>adaptativa</b>: se ajusta a tu nivel de mejoras para que la carrera sea pareja</li>
-          <li>Balance medido con cientos de carreras simuladas sin render</li>
-          <li>Rubber-band suave para que nadie se escape ni se quede atrás solo</li>
+          <li>Su nivel de mejora se <b>adapta</b> al tuyo para que la carrera sea pareja</li>
+          <li>Un <i>rubber-band</i> asimétrico frena un poco al líder y empuja al rezagado, sin que se note</li>
+          <li>El balance se midió corriendo <b>cientos de carreras sin render</b> y ajustando constantes</li>
         </ul>
       </div>
     </div>
   </section>
 
-  <!-- RUFO: economía -->
+  <!-- RUFO: economía / guardado -->
   <section data-background-color="#0d1b2a">
     <div class="char" style="--fur:#ff9eb5; --kart:#ffbe0b;">
       <div class="side">
-        <div class="avatar">🐷</div>
-        <h2 class="name">Rufo</h2>
-        <div class="animal">Cerdo · poder Alcancía</div>
-        <span class="power">Economía y progresión<small>monedas y mejoras</small></span>
+        <div class="photo" style="background-image:url('img/char-rufo.png')"></div>
+        <div class="id">
+          <h2 class="name">Rufo</h2>
+          <div class="animal">Cerdo</div>
+          <span class="power">Progresión y guardado<small>src/core/save</small></span>
+        </div>
       </div>
       <div class="main">
-        <div class="topic">Gana, compra, mejora</div>
-        <div class="quote">"¡Ah, las monedas, mi parte favorita! Las recoges en pista y las ganas por tu puesto.
-          Con ellas <b>desbloqueas personajes</b> y <b>mejoras tu kart</b> en la tienda."</div>
+        <div class="topic">Cómo se guarda el progreso</div>
+        <p class="lead">Las monedas son mi tema. La economía vive en un <b>módulo de guardado</b> que persiste en <b>localStorage</b>: monedas, personajes desbloqueados y el nivel de cada mejora, por personaje.</p>
         <ul>
-          <li>4 mejoras × 5 niveles: motor, aceleración, manejo y turbo</li>
-          <li>Pistas y personajes se abren quedando entre los 3 primeros</li>
-          <li>Todo el progreso se guarda en <b>localStorage</b></li>
+          <li>Las mejoras (motor, aceleración, manejo, turbo) son <b>multiplicadores</b> que se aplican sobre las stats base</li>
+          <li>El guardado trae <b>migración</b>: si cambia el formato, los datos viejos se adaptan sin perderse</li>
+          <li>Pistas y personajes se desbloquean según los resultados, leídos del mismo guardado</li>
         </ul>
       </div>
     </div>
@@ -378,28 +399,30 @@
       <div class="scrim"></div>
       <div class="caption">
         <h2>🌋 Cañón Brasa</h2>
-        <p>Cañón volcánico: roca roja, lava, géiseres y cornisas. La pista más rápida y difícil de desbloquear.</p>
+        <p>Cañón volcánico: roca roja, lava emisiva, géiseres y cornisas.</p>
+        <div class="how">La lava y las vetas de roca usan materiales emisivos; los géiseres y banderines se animan en el material, sin que la pista tenga que actualizarlos.</div>
       </div>
     </div>
   </section>
 
-  <!-- ZURI: UI -->
+  <!-- ZURI: UI / HUD -->
   <section data-background-color="#0d1b2a">
     <div class="char" style="--fur:#9c6644; --kart:#3a0ca3;">
       <div class="side">
-        <div class="avatar">🦉</div>
-        <h2 class="name">Zuri</h2>
-        <div class="animal">Búho · poder Rayo</div>
-        <span class="power">Interfaz y flujo<small>src/ui</small></span>
+        <div class="photo" style="background-image:url('img/char-zuri.png')"></div>
+        <div class="id">
+          <h2 class="name">Zuri</h2>
+          <div class="animal">Búho</div>
+          <span class="power">Interfaz y HUD<small>src/ui</small></span>
+        </div>
       </div>
       <div class="main">
-        <div class="topic">Lo que ves en pantalla</div>
-        <div class="quote">"Con mi vista de búho, yo organizo las pantallas: título, personaje, pista,
-          carrera y resultados. El <b>HUD</b> lee el estado del juego en vivo, sin trucos."</div>
+        <div class="topic">Cómo se construye la interfaz</div>
+        <p class="lead">Con mi vista, yo organizo las pantallas. La interfaz es <b>HTML y CSS sobre el canvas</b>, no texturas 3D: un router lleva de título a personaje, pista, carrera y resultados.</p>
         <ul>
-          <li>Velocímetro, posición, monedas, medidor de catapulta y carga de poder</li>
-          <li><b>Controles táctiles</b> para móvil y guía de controles la primera vez</li>
-          <li>Tienda, ajustes, podio con recompensa y pausa</li>
+          <li>El <b>HUD</b> lee cada frame el estado del juego (posición, velocidad, monedas, poder) en vez de depender de eventos</li>
+          <li>Los menús usan una <b>escena 3D cacheada</b> y retratos renderizados a imagen</li>
+          <li><b>Controles táctiles</b> para móvil: mitades de pantalla para girar, deslizar y botones</li>
         </ul>
       </div>
     </div>
@@ -407,75 +430,66 @@
 
   <!-- MISU: multijugador -->
   <section data-background-color="#0d1b2a">
-    <div class="char" style="--fur:#f8f9fa; --kart:#111827;">
+    <div class="char dark-badge" style="--fur:#f8f9fa; --kart:#111827;">
       <div class="side">
-        <div class="avatar">🐱</div>
-        <h2 class="name">Misu</h2>
-        <div class="animal">Gato · poder Zarpazo</div>
-        <span class="power">Multijugador<small>src/net</small></span>
+        <div class="photo" style="background-image:url('img/char-misu.png')"></div>
+        <div class="id">
+          <h2 class="name">Misu</h2>
+          <div class="animal">Gato</div>
+          <span class="power">Multijugador<small>src/net</small></span>
+        </div>
       </div>
       <div class="main">
-        <div class="topic">Correr con amigos</div>
-        <div class="quote">"Independiente como todo gato: juego online <b>sin servidor propio</b>.
-          Usamos brokers <b>MQTT</b> públicos (o BroadcastChannel entre pestañas) para armar salas con código."</div>
+        <div class="topic">Cómo funciona el multijugador</div>
+        <p class="lead">Independiente como todo gato. El online no tiene servidor propio: los clientes se hablan por <b>brokers MQTT públicos sobre WebSocket</b>, suscritos a un <i>topic</i> derivado del código de sala (o BroadcastChannel entre pestañas).</p>
         <ul>
-          <li>Cada cliente simula su kart; el anfitrión simula los bots</li>
-          <li>Estados por la red a 10 Hz, con los rivales interpolados</li>
-          <li>Lobby con código de 5 letras, elección de personaje y pista</li>
+          <li>Cada cliente <b>simula solo su kart</b>; el anfitrión además simula los bots y es dueño del roster</li>
+          <li>Los estados viajan como JSON a <b>10 veces por segundo</b>; los rivales se dibujan <b>interpolados</b></li>
+          <li>Sin anfitrión, el jugador más antiguo toma el relevo; la librería MQTT se <b>carga solo</b> al entrar a online</li>
         </ul>
       </div>
     </div>
   </section>
 
-  <!-- CRIS VALENCIA: el cómo (agentes IA) -->
+  <!-- CRIS VALENCIA: método / verificación -->
   <section data-background-color="#0d1b2a">
     <div class="char" style="--fur:#b9a58a; --kart:#3d5a80;">
       <div class="side">
-        <div class="avatar">🐐</div>
-        <h2 class="name">Cris Valencia</h2>
-        <div class="animal">Cabra · poder Cabezazo</div>
-        <span class="power">¿Cómo lo hicimos?<small>el método</small></span>
+        <div class="photo" style="background-image:url('img/char-gaspar.png')"></div>
+        <div class="id">
+          <h2 class="name">Cris Valencia</h2>
+          <div class="animal">Cabra</div>
+          <span class="power">Método y pruebas<small>cómo encaja todo</small></span>
+        </div>
       </div>
       <div class="main">
-        <div class="topic">Orquestación de agentes de IA</div>
-        <div class="quote">"Y yo, el jefe de la manada, cuento el <b>cómo</b>: un agente <b>orquestador</b>
-          diseñó la arquitectura y repartió el trabajo entre <b>subagentes</b>, cada uno dueño de su carpeta."</div>
+        <div class="topic">Cómo se integró y se verificó</div>
+        <p class="lead">Y yo, el jefe de la manada, cuento cómo encajó todo. La clave fue <b>definir los contratos primero</b>: la interfaz entre módulos se fijó antes de programar, así cada parte avanzó sin romper a las demás.</p>
         <ul>
-          <li>Un <b>documento de diseño</b> y <b>contratos</b> (JSDoc) como única fuente de verdad</li>
-          <li>Trabajo en paralelo sin pisarse: cada agente edita solo lo suyo</li>
-          <li>El orquestador revisa, prueba (<b>Playwright</b>) e integra cada entrega con un commit</li>
+          <li>Cada módulo arrancó con un <b>stub funcional</b>: el juego corría de punta a punta desde el día 1</li>
+          <li>Pruebas automáticas con <b>Playwright</b>: abren el juego en Chromium, simulan teclas, toman capturas y fallan si hay errores</li>
+          <li>Pruebas <b>sin render</b> para medir físicas, balance de los rivales y niveles de audio con números, no a ojo</li>
         </ul>
       </div>
     </div>
   </section>
 
-  <!-- PROCESO: olas -->
+  <!-- ARQUITECTURA: mapa de módulos -->
   <section data-background-color="#0d1b2a">
-    <div class="process">
-      <h2>El método, en una imagen</h2>
-      <div class="sub">Orquestador (diseño · contratos · revisión · integración) repartiendo el trabajo en olas.</div>
-      <div class="waves">
-        <div class="wave">
-          <div class="n">Fase 0</div>
-          <h3>Cimientos</h3>
-          <p>Diseño, contratos, stubs que ya corren y verificación automática. El juego funciona desde el día 1.</p>
-        </div>
-        <div class="wave">
-          <div class="n">Ola 1 · paralelo</div>
-          <h3>Base</h3>
-          <p>Físicas, Pistas, Arte y Audio. Solo dependen de los contratos.</p>
-        </div>
-        <div class="wave">
-          <div class="n">Ola 2 · paralelo</div>
-          <h3>Juego</h3>
-          <p>Gameplay (catapulta, poderes, objetos, IA) y UI (menús, HUD, tienda).</p>
-        </div>
-        <div class="wave">
-          <div class="n">Ola 3</div>
-          <h3>Cierre</h3>
-          <p>Integración, ajuste de "sensación", multijugador y un agente de QA.</p>
-        </div>
+    <div class="arch">
+      <h2>Una mirada al código</h2>
+      <div class="sub">Siete módulos independientes que se comunican por contratos y un bus de eventos. Cada uno se puede probar por separado.</div>
+      <div class="mods">
+        <div class="mod"><h3>Físicas</h3><code>src/physics</code><p>Movimiento del kart, derrape, saltos y cámara.</p></div>
+        <div class="mod"><h3>Pistas</h3><code>src/track</code><p>Spline, carretera, saltos, cuevas y decoración.</p></div>
+        <div class="mod"><h3>Arte</h3><code>src/art</code><p>Personajes por SDF, props, entornos y partículas.</p></div>
+        <div class="mod"><h3>Audio</h3><code>src/audio</code><p>Motor, efectos y música sintetizados con WebAudio.</p></div>
+        <div class="mod"><h3>Juego</h3><code>src/gameplay</code><p>Carrera, items, poderes, rivales y catapulta.</p></div>
+        <div class="mod"><h3>Interfaz</h3><code>src/ui</code><p>Router, menús, HUD y controles táctiles.</p></div>
+        <div class="mod"><h3>Red</h3><code>src/net</code><p>Salas MQTT, sincronización y bots del anfitrión.</p></div>
+        <div class="mod"><h3>Núcleo</h3><code>src/core</code><p>Bucle, entrada, guardado, datos y contratos.</p></div>
       </div>
+      <div class="foot">Todo verificado con <b>npm run build</b> y pruebas automáticas en Chromium (Playwright) a cada cambio.</div>
     </div>
   </section>
 
@@ -483,7 +497,7 @@
   <section data-background-color="#0d1b2a">
     <div class="cover">
       <h1 style="font-size:5.5vw;">¡Gracias!</h1>
-      <div class="tag">13 personajes, 4 pistas y un método: diseñar los contratos primero y dejar que los agentes corran en paralelo.</div>
+      <div class="tag">13 personajes, 4 pistas y un motor hecho a mano: render, físicas, audio y multijugador, todo procedural y verificado a cada paso.</div>
       <div class="chips">
         <span class="chip">npm run dev — jugar</span>
         <span class="chip">npm run build</span>
