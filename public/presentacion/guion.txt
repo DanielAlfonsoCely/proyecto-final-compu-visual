@@ -1,0 +1,264 @@
+================================================================================
+  CUMBRE RUSH — GUION DE PRESENTACION (4 personas, 15-20 minutos)
+  Computacion Visual · UNAL 2026-2
+================================================================================
+
+COMO USARLO
+- Son 19 diapositivas. Avanzar con flecha derecha o barra espaciadora.
+- Cada persona habla mientras su(s) diapo(s) estan en pantalla.
+- Los tiempos son una guia; respetar sobre todo el tope de la Persona 1 (2 min).
+- Hablar con naturalidad: esto es un guion, no para leerlo palabra por palabra.
+
+REPARTO
+  Persona 1 .... Diapo 1          (portada)                 maximo 2 min
+  Persona 2 .... Diapos 2 a 7     (Tuko → Nilo)             ~5 a 6 min
+  Persona 3 .... Diapos 8 a 13    (Kiko → Rufo)             ~5 a 6 min
+  Persona 4 .... Diapos 14 a 19   (Canon → cierre)          ~5 a 6 min
+
+
+################################################################################
+#  PERSONA 1  —  DIAPO 1 (PORTADA)  —  MAXIMO 2 MINUTOS
+################################################################################
+
+[DIAPO 1 — "CUMBRE RUSH"]
+
+"Buenos dias. Les presentamos Cumbre Rush, un juego original de carreras de
+karts cuesta abajo en 3D, hecho para correr directamente en el navegador.
+
+Lo que queremos mostrarles hoy no es tanto como se juega, sino como esta
+construido por dentro. Todo en este juego es procedural: los modelos de los
+personajes, las pistas, el sonido y hasta el multijugador se generan desde cero
+por codigo. No hay un solo archivo de imagen ni de audio descargado.
+
+Esta hecho con Three.js para el render en WebGL y Vite para empaquetarlo; el
+audio con WebAudio y el multijugador sobre MQTT. Tiene trece personajes y
+cuatro pistas.
+
+Para explicarlo, cada uno de los personajes del juego va a contar como se
+construyo una parte. Empezamos."
+
+  >> Pasa a la DIAPO 2 y cede a la Persona 2.
+
+(Tiempo objetivo: 1:30 - 2:00. No pasarse de 2 minutos.)
+
+
+################################################################################
+#  PERSONA 2  —  DIAPOS 2 a 7  —  ~5 a 6 MINUTOS
+################################################################################
+
+[DIAPO 2 — TUKO (Geco) · "Como esta armado el proyecto"]
+
+"Este es Tuko, el geco. Arranca con la vista general. El juego corre entero en
+el navegador: Three.js dibuja todo en WebGL y Vite lo empaqueta.
+
+La decision mas importante del proyecto esta aqui: el codigo se dividio en
+modulos independientes — fisicas, pistas, arte, audio, juego, interfaz y red.
+Cada modulo expone una API acordada, y los demas la usan sin tener que saber
+como esta hecha por dentro. Eso nos dejo trabajar en paralelo sin romper lo de
+los demas. La meta siempre fue 60 fotogramas por segundo en una laptop normal."
+
+[DIAPO 3 — MORA (Topo) · "Como se mueve el kart"]
+
+"Mora, el topo, lleva la fisica. No usamos un motor de fisicas externo:
+integramos a mano la posicion, la velocidad y el rumbo del kart en cada frame,
+con una gravedad de 28 metros por segundo al cuadrado.
+
+El suelo se detecta lanzando un rayo hacia abajo contra las mallas de la pista;
+si no hay suelo debajo, el kart pasa a modo aire. Todo esto se calibro con
+telemetria sin render: corrimos cientos de carreras simuladas para medir
+tiempos y ajustar las constantes con numeros, no a ojo."
+
+[DIAPO 4 — CHISPA (Zorro) · "Como se dibuja la escena"]
+
+"Chispa, el zorro, se encarga de la camara y el render. Es una camara de
+persecucion que sigue al kart con suavizado, y el campo de vision se abre solo
+con la velocidad, de 70 a 85 grados, y hasta 92 con turbo, para dar sensacion
+de arrastre.
+
+La escena usa sombras suaves, tone mapping y niebla por tema. Un detalle: el
+sol de la escena sigue a la camara, para que las sombras siempre caigan cerca
+del jugador."
+
+[DIAPO 5 — BRUNO (Oso) · "Como se generan los mapas"]
+
+"Bruno, el oso, carga con el terreno. Esta es una de las partes clave: las
+pistas no se modelan a mano. Cada pista es una lista de tramos — un recto, una
+curva, un salto, una cueva — y un generador la convierte en una linea central,
+una spline, integrando rumbo y pendiente metro a metro.
+
+Cuando la pista es un circuito cerrado, el codigo calcula solo cuanta subida
+hace falta para volver a la altura de salida, y reparte el pequeno error de
+cierre a lo largo de toda la vuelta. La carretera, las paredes y las cuevas se
+construyen alrededor de esa spline. Y la decoracion se siembra con un generador
+aleatorio de semilla fija, asi que siempre sale igual, dibujada con
+InstancedMesh por trozos para no gastar recursos."
+
+[DIAPO 6 — PICO ESCARCHA (captura)]
+
+"Aqui se ve en accion: Pico Escarcha, el tema de montana nevada. Lo interesante
+es que el tema — el cielo, la niebla, los arboles, la paleta — se elige por
+datos. La geometria de la pista es la misma; solo cambia como se viste."
+
+[DIAPO 7 — NILO (Rana) · "Como se disenan los saltos"]
+
+"Nilo, la rana, para los saltos. Cada salto se disena con fisica balistica:
+dada una velocidad minima de cruce y la misma gravedad del kart, el codigo
+calcula el tamano del hueco y dibuja el aterrizaje como una curva que encaja
+con el angulo de caida.
+
+Asi garantizamos que el salto se pueda cruzar sin caer al vacio, y lo afinamos
+salto por salto hasta no tener ni un solo respawn con el piloto de prueba. Y si
+te caes, un rescate en burbuja te devuelve al ultimo punto seguro de la pista."
+
+  >> Pasa a la DIAPO 8 y cede a la Persona 3.
+
+
+################################################################################
+#  PERSONA 3  —  DIAPOS 8 a 13  —  ~5 a 6 MINUTOS
+################################################################################
+
+[DIAPO 8 — KIKO (Mapache) · "Como se crean los personajes"]
+
+"Kiko, el mapache, lleva el estilo. Esta es otra parte central del proyecto:
+como se crean los personajes. Ninguno viene de un archivo 3D. Cada piloto se
+describe como un campo de distancia con signo, un SDF, hecho de primitivas
+sencillas — esferas, elipsoides, capsulas — que se funden con uniones suaves.
+
+Ese campo matematico se convierte en una sola malla continua con una tecnica
+llamada surface nets, una variante de marching cubes que da superficies suaves.
+Cada vertice lleva su color, su material — pelo, tela, cuero — y pesos de hueso
+para poder animar al piloto. Y optimizamos los karts de unos 25 mil triangulos
+a unos 7 mil para sostener los 60 fotogramas."
+
+[DIAPO 9 — SELVA ECO (captura)]
+
+"Este es Selva Eco, el segundo tema. Fijense en la vegetacion: los arboles,
+hongos y flores se reparten en tres bandas — cerca, medio y lejos — segun el
+perfil del terreno a cada lado de la pista, cuidando que no se solapen entre si
+ni caigan sobre la carretera."
+
+[DIAPO 10 — PIPO (Pinguino) · "Como suena sin un solo archivo"]
+
+"Pipo, el pinguino, lleva el audio, y aqui esta lo llamativo: no hay ni un solo
+archivo de sonido. Todo se genera en tiempo real con WebAudio — osciladores,
+ruido blanco y envolventes.
+
+El motor del kart es un oscilador cuya frecuencia sube con la velocidad. Los
+efectos usan envolventes tipo ADSR. La musica de cada pista se arma con
+patrones y se mezcla en vivo. Y como funciona igual con un contexto de audio en
+vivo o uno offline, pudimos medir los niveles de volumen en las pruebas
+automaticas."
+
+[DIAPO 11 — LILA (Conejo) · "Como funcionan items y poderes"]
+
+"Lila, el conejo, explica los objetos y poderes. Tecnicamente son efectos con
+temporizador sobre el estado del kart: un turbo, un escudo, un proyectil que
+sigue la pista, una trampa que se suelta detras.
+
+Todo se comunica por un bus de eventos: el modulo de juego emite un evento, y el
+arte, el audio y la interfaz reaccionan sin estar acoplados entre si. El reparto
+de objetos depende de tu posicion en la carrera, y hay trece poderes distintos,
+cada uno es basicamente una funcion que modifica el mundo por unos segundos."
+
+[DIAPO 12 — TOTO (Tortuga) · "Como piensan los rivales"]
+
+"Toto, la tortuga, lleva los rivales. Los cinco contrincantes son pilotos
+controlados por el computador que leen la misma spline de la pista: miran el
+tramo que viene, eligen una linea, derrapan en las curvas cerradas y deciden si
+toman los atajos.
+
+Su nivel de mejora se adapta al tuyo para que la carrera quede pareja, y hay un
+ajuste suave que frena un poco al que va de lider y empuja al rezagado, sin que
+se note. Todo ese balance se midio corriendo cientos de carreras sin render y
+ajustando las constantes."
+
+[DIAPO 13 — RUFO (Cerdo) · "Como se guarda el progreso"]
+
+"Rufo, el cerdo, lleva la economia. El progreso vive en un modulo de guardado
+que persiste en localStorage: las monedas, los personajes desbloqueados y el
+nivel de cada mejora, por personaje.
+
+Las mejoras — motor, aceleracion, manejo y turbo — son multiplicadores que se
+aplican sobre las estadisticas base. Y el guardado tiene migracion: si cambiamos
+el formato de los datos, los guardados viejos se adaptan solos sin perder nada."
+
+  >> Pasa a la DIAPO 14 y cede a la Persona 4.
+
+
+################################################################################
+#  PERSONA 4  —  DIAPOS 14 a 19  —  ~5 a 6 MINUTOS
+################################################################################
+
+[DIAPO 14 — CANON BRASA (captura)]
+
+"Esta es la tercera pista, Canon Brasa, el tema volcanico. La lava y las vetas
+de la roca usan materiales emisivos, que brillan por si mismos. Y detalles como
+los geiseres o los banderines se animan dentro del propio material, asi la pista
+no tiene que actualizarlos uno por uno cada frame."
+
+[DIAPO 15 — ZURI (Buho) · "Como se construye la interfaz"]
+
+"Zuri, el buho, organiza las pantallas. La interfaz es HTML y CSS puestos encima
+del canvas, no son texturas dentro del 3D. Un router nos lleva de titulo a
+seleccion de personaje, a pista, a carrera y a resultados.
+
+El HUD — velocimetro, posicion, monedas, carga del poder — lee el estado del
+juego en cada frame, en vez de depender de eventos sueltos. Los menus usan una
+escena 3D que se guarda en cache y retratos de los personajes renderizados a
+imagen. Y hay controles tactiles para movil: las mitades de la pantalla para
+girar, deslizar para los trucos y botones para objeto y poder."
+
+[DIAPO 16 — MISU (Gato) · "Como funciona el multijugador"]
+
+"Misu, el gato, lleva el multijugador, y es de lo mas interesante: no hay
+servidor propio. Los clientes se comunican entre si a traves de brokers MQTT
+publicos sobre WebSocket, suscritos a un canal que se deriva del codigo de la
+sala. Entre pestanas del mismo navegador se usa BroadcastChannel.
+
+Cada cliente simula solo su propio kart; el anfitrion ademas simula los bots y
+es el dueno de la lista de jugadores. Los estados viajan como JSON diez veces
+por segundo, y los rivales se dibujan interpolados para que se vean suaves. Si
+el anfitrion se cae, el jugador mas antiguo toma el relevo. Y la libreria de
+MQTT solo se descarga cuando entras a jugar en linea."
+
+[DIAPO 17 — CRIS VALENCIA (Cabra) · "Como se integro y se verifico"]
+
+"Cris Valencia, la cabra, cierra con el metodo. La clave de que todo encajara
+fue definir los contratos primero: fijamos la interfaz entre modulos antes de
+programar, asi cada parte pudo avanzar sin romper a las demas.
+
+Ademas, cada modulo arranco con una version minima funcional, un stub, de modo
+que el juego corria de punta a punta desde el primer dia. Para verificar,
+usamos pruebas automaticas con Playwright: abren el juego en Chromium, simulan
+las teclas, toman capturas y fallan si aparece cualquier error en consola. Y
+pruebas sin render para medir las fisicas, el balance de los rivales y los
+niveles de audio con numeros, no a ojo."
+
+[DIAPO 18 — "Una mirada al codigo" (arquitectura)]
+
+"Aqui esta el mapa completo: siete modulos independientes — fisicas, pistas,
+arte, audio, juego, interfaz y red — mas el nucleo, que tiene el bucle
+principal, la entrada, el guardado y los contratos. Se comunican por esos
+contratos y por el bus de eventos, y cada uno se puede probar por separado.
+Cada cambio pasaba por el build y por las pruebas en Chromium antes de
+integrarse."
+
+[DIAPO 19 — "¡Gracias!" (cierre)]
+
+"Y eso es Cumbre Rush: trece personajes, cuatro pistas y un motor hecho a mano
+— render, fisicas, audio y multijugador — todo procedural y verificado a cada
+paso. Gracias por su atencion. Quedamos atentos a sus preguntas."
+
+  >> FIN. Abrir espacio para preguntas.
+
+
+================================================================================
+  NOTAS FINALES
+================================================================================
+- Si van sobrados de tiempo, la Persona 1 puede alargar un poco la intro; las
+  otras tres pueden sumar un ejemplo concreto por diapo.
+- Si van cortos de tiempo, resuman los puntos de la lista y dejen solo la frase
+  de apertura de cada diapo.
+- Reparto de carga visible: cada persona (menos la 1) presenta una pista con
+  captura, para que el ritmo no decaiga.
+================================================================================
