@@ -444,7 +444,12 @@ const CSS = /* css */`
   .cr-hud-coins { right: 76px; top: calc(14px + var(--cr-safe-t)); }
   .cr-hud-pause { right: 14px; top: calc(12px + var(--cr-safe-t)); }
   .cr-progress { top: calc(112px + var(--cr-safe-t)); width: calc(100% - 40px); }
+<<<<<<< Updated upstream
   .cr-tbtn--back { right: 224px; bottom: calc(26px + var(--cr-safe-b)); }
+=======
+  .cr-tbtn--item { right: 214px; bottom: calc(26px + var(--cr-safe-b)); }
+  .cr-tbtn--back { right: 134px; bottom: calc(26px + var(--cr-safe-b)); }
+>>>>>>> Stashed changes
   .cr-speedo { width: 140px; height: 96px; }
   .cr-speedo__v { font-size: 40px; bottom: 14px; }
   .cr-launch { bottom: 34%; }
