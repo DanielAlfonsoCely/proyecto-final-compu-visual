@@ -379,10 +379,17 @@ export function createRoomSession({ mode = 'mqtt', name, characterId, timing } =
           // solo el propio kart, o los bots del emisor
           if (!slot || (slot.id !== m.from && !slot.id.startsWith(`${m.from}-b`))) continue;
           race.lastT.set(slot.id, k.t);
-          emit('state', { raceId: m.raceId, id: slot.id, ts: m.ts, rt: m.rt, p: k.p, q: k.q, v: k.v, t: k.t, fl: k.fl });
+          emit('state', { raceId: m.raceId, id: slot.id, ts: m.ts, rt: m.rt, p: k.p, q: k.q, v: k.v, t: k.t, fl: k.fl, lat: k.lat, item: k.item });
         }
         break;
       }
+
+      case 'act':
+        // solo el propio kart, o el anfitrión por sus bots
+        if (!race || race.info.raceId !== m.raceId) break;
+        if (m.id !== m.from && !(fromHost && m.id.startsWith(`${m.from}-b`))) break;
+        emit('act', { raceId: m.raceId, id: m.id, a: m.a, d: m.d });
+        break;
 
       case 'finish':
         // Solo el propio jugador, o el anfitrión por sus bots.
@@ -622,9 +629,15 @@ export function createRoomSession({ mode = 'mqtt', name, characterId, timing } =
       const slot = race.info.slots.find((x) => x.id === s.id);
       if (!slot) continue;
       if (typeof s.t === 'number') race.lastT.set(s.id, s.t);
-      k.push([slot.slot, ...s.p, ...s.q, s.v, s.t, s.fl]);
+      k.push([slot.slot, ...s.p, ...s.q, s.v, s.t, s.fl, s.lat ?? 0, s.item ?? 0]);
     }
     if (k.length) send({ type: 'st', raceId, ts: Number.isFinite(ts) ? ts : now() / 1000, rt: Number.isFinite(rt) ? rt : 0, k });
+  }
+
+  /** Acción de un kart local (objeto o poder) para que los demás la reproduzcan. */
+  function sendAct(raceId, id, a, d) {
+    if (!race || race.info.raceId !== raceId) return;
+    send({ type: 'act', raceId, id, a, d });
   }
 
   function sendFinish(raceId, id, time) {
@@ -677,6 +690,7 @@ export function createRoomSession({ mode = 'mqtt', name, characterId, timing } =
     sendLoaded,
     sendState,
     sendStates,
+    sendAct,
     sendFinish,
     backToLobby,
     on,

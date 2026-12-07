@@ -88,10 +88,14 @@ export function createItems(ctx) {
     r.charge = Math.min(1, r.charge + v);
   }
 
-  /** Monedas y cajas para un corredor. */
+  /**
+   * Monedas y cajas para un corredor. Un kart remoto solo las hace desaparecer de la pista (el premio
+   * lo cuenta su equipo), para que todos vean las mismas monedas y cajas.
+   */
   self.collect = function collect(r, h) {
     const k = r.kart;
     if (k.finished || k.frozen) return;
+    if (r.remote) { touchRemote(r); return; }
     const magnet = k.effects.magnet > 0;
     const rad = magnet ? MAGNET_R : COIN_R;
     const tw = (rad + 4) / L;
@@ -123,6 +127,68 @@ export function createItems(ctx) {
     }
   };
 
+  function touchRemote(r) {
+    const k = r.kart;
+    const rad = k.effects.magnet > 0 ? MAGNET_R : COIN_R;
+    const tw = (rad + 4) / L;
+    for (let i = 0; i < coins.length; i++) {
+      const c = coins[i];
+      if (c.collected || Math.abs(dT(k.t, coinT[i])) > tw) continue;
+      const dx = c.position.x - k.position.x, dy = c.position.y - k.position.y - 0.6, dz = c.position.z - k.position.z;
+      if (dx * dx + dy * dy + dz * dz > rad * rad) continue;
+      c.collected = true;
+      coinTimer[i] = COIN_RESPAWN;
+    }
+    for (let i = 0; i < boxes.length; i++) {
+      const b = boxes[i];
+      if (!b.active || Math.abs(dT(k.t, boxT[i])) > 6 / L) continue;
+      const dx = b.position.x - k.position.x, dz = b.position.z - k.position.z;
+      if (dx * dx + dz * dz > BOX_R * BOX_R || Math.abs(b.position.y - k.position.y) > 3.5) continue;
+      b.active = false;
+      b.respawnTimer = BOX_RESPAWN;
+      particles.emit('itemBox', b.position, { count: 8 });
+    }
+  }
+
+  const num = (x, a, b) => (Number.isFinite(x) ? Math.max(a, Math.min(b, x)) : null);
+
+  function spawnBall(owner, target, t, lat) {
+    const mesh = models.createSnowball();
+    scene.add(mesh);
+    balls.push({ mesh, owner, target, t, lat, life: 4 });
+  }
+
+  function spawnHoney(owner, t, lat, pos, variant, rot) {
+    if (traps.length >= HONEY_MAX) removeTrap(0);
+    track.sample(t, _s);
+    const group = models.createHoney(variant);
+    group.position.copy(pos);
+    _m.makeBasis(_s.right, _s.up, _s.tangent.clone().negate());
+    group.quaternion.setFromRotationMatrix(_m);
+    group.rotateY(rot);
+    scene.add(group);
+    traps.push({ group, t, lat, owner, grace: HONEY_GRACE, life: HONEY_LIFE });
+  }
+
+  /** Reproduce el objeto que usó un kart remoto (la bola y la miel existen en todos los equipos). */
+  self.replay = function replay(r, d) {
+    const item = d?.w;
+    if (!ITEMS[item]) return;
+    game.events.emit(EVENTS.ITEM_USE, { kartId: r.id, itemId: item });
+    if (item === 'bolaNieve') {
+      const t = num(d.t, -1, 2), lat = num(d.lat, -50, 50);
+      if (t == null || lat == null) return;
+      const target = ctx.byNet?.get(d.tg) ?? null;
+      spawnBall(r, target && target !== r ? target : null, wrapT(t), lat);
+    } else if (item === 'miel') {
+      const t = num(d.t, -1, 2), lat = num(d.lat, -50, 50);
+      const p = Array.isArray(d.p) && d.p.length === 3 && d.p.every(Number.isFinite) ? new THREE.Vector3(...d.p) : null;
+      if (t == null || lat == null || !p) return;
+      spawnHoney(r, wrapT(t), lat, p, Math.floor(num(d.v, 0, 2) ?? 0), num(d.rot, 0, 7) ?? 0);
+    }
+    // cohete, imán: solo afectan al que los usa (su turbo e imán llegan con su estado)
+  };
+
   /** Usa el objeto del corredor. @returns {boolean} */
   self.use = function use(r) {
     const item = r.item;
@@ -132,6 +198,7 @@ export function createItems(ctx) {
     if (item === 'revuelto' && !shuffle.start(r)) return false;
     r.item = null;
     game.events.emit(EVENTS.ITEM_USE, { kartId: r.id, itemId: item });
+    const d = { w: item };
     if (item === 'cohete') {
       k.applyBoost(2, 1.1);
     } else if (item === 'iman') {
@@ -140,28 +207,27 @@ export function createItems(ctx) {
       // objetivo: el kart inmediatamente por delante
       let target = null;
       for (const o of racers) {
-        const d = dT(k.t, o.kart.t);
-        if (o === r || o.remote || o.kart.finished || d <= 0) continue;
-        if (!target || d < dT(k.t, target.kart.t)) target = o;
+        const gap = dT(k.t, o.kart.t);
+        if (o === r || o.kart.finished || o.net?.gone || gap <= 0) continue;
+        if (!target || gap < dT(k.t, target.kart.t)) target = o;
       }
-      const mesh = models.createSnowball();
-      scene.add(mesh);
-      balls.push({ mesh, owner: r, target, t: wrapT(k.t + 3 / L), lat: k.lateral, life: 4 });
+      const t = wrapT(k.t + 3 / L);
+      Object.assign(d, { t: Math.round(t * 1e5) / 1e5, lat: Math.round(k.lateral * 100) / 100, tg: target?.netId ?? null });
+      spawnBall(r, target, t, k.lateral);
     } else if (item === 'miel') {
-      if (traps.length >= HONEY_MAX) removeTrap(0);
       const t = wrapT(k.t - 5 / L);
       track.sample(t, _s);
-      const group = models.createHoney(Math.floor(Math.random() * 3));
       _back.copy(_s.position).addScaledVector(_s.right, k.lateral);
       const hit = track.getGroundAt(_back);
       if (hit && Math.abs(hit.height - _back.y) < 4) _back.y = hit.height;
-      group.position.copy(_back);
-      _m.makeBasis(_s.right, _s.up, _s.tangent.clone().negate());
-      group.quaternion.setFromRotationMatrix(_m);
-      group.rotateY(Math.random() * 6.28);
-      scene.add(group);
-      traps.push({ group, t, lat: k.lateral, owner: r, grace: HONEY_GRACE, life: HONEY_LIFE });
+      const variant = Math.floor(Math.random() * 3), rot = Math.random() * 6.28;
+      Object.assign(d, {
+        t: Math.round(t * 1e5) / 1e5, lat: Math.round(k.lateral * 100) / 100, v: variant, rot: Math.round(rot * 100) / 100,
+        p: [_back.x, _back.y, _back.z].map((x) => Math.round(x * 100) / 100),
+      });
+      spawnHoney(r, t, k.lateral, _back, variant, rot);
     }
+    if (item !== 'revuelto') ctx.netAct?.(r, 'it', d); // el revuelto manda sus propios avisos
     return true;
   };
 
@@ -199,9 +265,11 @@ export function createItems(ctx) {
       let done = b.life <= 0 || (!track.loop && b.t >= 1);
       if (!done) {
         for (const v of racers) {
-          if (v === b.owner || v.remote || v.kart.finished) continue;
+          if (v === b.owner || v.kart.finished || v.net?.gone) continue;
           if (Math.abs(dT(b.t, v.kart.t)) * L < 2.4 && Math.abs(v.kart.lateral - b.lat) < 2.1) {
-            hitBall(b, v);
+            // a un remoto lo golpea su equipo; aquí solo se ve el impacto
+            if (v.remote) particles.emit('hit', v.kart.position, { count: 14 });
+            else hitBall(b, v);
             done = true;
             break;
           }

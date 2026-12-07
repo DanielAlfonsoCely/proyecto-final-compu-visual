@@ -110,6 +110,9 @@ export function createRace(game, { trackId, characterId, net = null, start = nul
   cam.snap(player.kart);
 
   const ctx = { game, track, scene, models, particles, racers, cam };
+  // en línea: corredores por id de red y envío de las acciones (objetos y poderes) de los karts de aquí
+  ctx.byNet = new Map(racers.filter((r) => r.netId).map((r) => [r.netId, r]));
+  ctx.netAct = mp ? (r, a, d) => sync?.sendAct(r, a, d) : null;
   const bubbles = createRescueBubbles(scene, track.theme, racers);
   track.setActors?.(racers.map((r) => r.kart.position), game.camera.position); // las cortinas de los atajos se apartan al pasar
   // vueltas: inicio de la vuelta actual y mejor vuelta de cada corredor
@@ -237,6 +240,11 @@ export function createRace(game, { trackId, characterId, net = null, start = nul
       goSkip = late * game.timeScale;
     },
     onLaunch(r) { launch.release(r); },
+    onAct(r, a, d) {
+      if (a === 'pw') powers.replay(r, d);
+      else if (a === 'it') items.replay(r, d);
+      else if (a === 'sh') items.shuffle.replay(r, d);
+    },
     onFinish(r, time) {
       r.kart.finished = true;
       r.finishOrder = ++finishedCount;
@@ -321,16 +329,25 @@ export function createRace(game, { trackId, characterId, net = null, start = nul
       if (r.kart.finished) stopAfterFinish(r.kart); // un respawn o un objeto no lo vuelven a arrancar
       r.kart.update(h, r.controls, track);
     }
-    // choques kart-kart (una vez por par)
+    // choques kart-kart (una vez por par). Con un remoto solo se mueve el kart de aquí: el remoto lo
+    // mueve su equipo, que calcula el mismo choque desde su lado.
     for (let i = 0; i < racers.length; i++) {
-      const a = racers[i].kart;
-      if (a.finished || racers[i].remote) continue;
+      const ri = racers[i];
+      if (ri.kart.finished) continue;
       for (let j = i + 1; j < racers.length; j++) {
-        const b = racers[j].kart;
-        if (!b.finished && !racers[j].remote) a.collideWith(b);
+        const rj = racers[j];
+        if (rj.kart.finished || (ri.remote && rj.remote) || rj.net?.gone || ri.net?.gone) continue;
+        if (!ri.remote && !rj.remote) { ri.kart.collideWith(rj.kart); continue; }
+        const [loc, rem] = ri.remote ? [rj.kart, ri.kart] : [ri.kart, rj.kart];
+        _remPos.copy(rem.position);
+        _remVel.copy(rem.velocity);
+        loc.collideWith(rem);
+        rem.position.copy(_remPos);
+        rem.velocity.copy(_remVel);
+        rem.pushVelocity.set(0, 0, 0);
       }
     }
-    for (const r of racers) if (!r.remote) items.collect(r, h);
+    for (const r of racers) items.collect(r, h); // los remotos solo hacen desaparecer monedas y cajas
     items.update(h);
     powers.update(h);
 
@@ -349,6 +366,8 @@ export function createRace(game, { trackId, characterId, net = null, start = nul
     }
     if (raceTime > 600) endRace();
   }
+  const _remPos = new THREE.Vector3();
+  const _remVel = new THREE.Vector3();
   const clampN = (x, a, b) => (x < a ? a : x > b ? b : x);
 
   api.update = function update(dt, time) {
@@ -432,7 +451,7 @@ export function createRace(game, { trackId, characterId, net = null, start = nul
     }
   };
 
-  api.debug = { racers, items }; // para pruebas desde la consola (__game.mode.race.debug)
+  api.debug = { racers, items, powers }; // para pruebas desde la consola (__game.mode.race.debug)
 
   api.getStandings = () => order.map((r) => ({
     kartId: r.id, characterId: r.kart.characterId, position: r.position, t: r.kart.t,

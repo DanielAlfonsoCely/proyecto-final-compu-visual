@@ -9,6 +9,7 @@ const TRACK_IDS = new Set(TRACK_ORDER);
 
 const isStr = (v, max = 64) => typeof v === 'string' && v.length > 0 && v.length <= max;
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+const MAX_PROGRESS = 20;
 const isId = (v) => isStr(v, 40) && /^[A-Za-z0-9_-]+$/.test(v);
 
 export function cleanName(v, fallback = 'Piloto') {
@@ -134,18 +135,27 @@ export function parseMessage(raw) {
     case 'st': {
       // Todos los karts de un emisor en un solo mensaje compacto. ts: reloj del emisor;
       // rt: su tiempo de carrera (s desde su salida).
-      // k = [[slot, px,py,pz, qx,qy,qz,qw, v, t, fl], ...]  t: progreso continuo (en circuito vueltas + t)
+      // k = [[slot, px,py,pz, qx,qy,qz,qw, v, prog, fl, lat, item], ...]
+      // prog: progreso continuo (en circuito vueltas + t, de −1 a ~4); lat: desplazamiento lateral;
+      // item: 0 = nada, si no índice + 1 en la lista de objetos.
       if (!isId(m.raceId) || !isNum(m.ts) || !isNum(m.rt) || !Array.isArray(m.k) || m.k.length === 0 || m.k.length > RACERS_PER_RACE) return null;
       const karts = [];
       for (const e of m.k) {
-        const a = cleanVec(e, 11);
-        if (!a || !Number.isInteger(a[0]) || a[0] < 0 || a[0] >= RACERS_PER_RACE || !Number.isInteger(a[10])) return null;
+        const a = cleanVec(e, 13);
+        if (!a || !Number.isInteger(a[0]) || a[0] < 0 || a[0] >= RACERS_PER_RACE || !Number.isInteger(a[10]) || !Number.isInteger(a[12])) return null;
         karts.push({
           slot: a[0], p: [a[1], a[2], a[3]], q: [a[4], a[5], a[6], a[7]],
-          v: a[8], t: Math.max(-1, Math.min(20, a[9])), fl: a[10],
+          v: a[8], t: Math.max(-1, Math.min(MAX_PROGRESS, a[9])), fl: a[10],
+          lat: Math.max(-50, Math.min(50, a[11])), item: Math.max(0, Math.min(15, a[12])),
         });
       }
       return { ...base, raceId: m.raceId, ts: m.ts, rt: m.rt, karts };
+    }
+
+    case 'act': {
+      // acción de un kart (objeto o poder): la reproduce cada equipo. d se valida campo a campo en gameplay.
+      if (!isId(m.raceId) || !isId(m.id) || !isStr(m.a, 12) || !m.d || typeof m.d !== 'object' || Array.isArray(m.d)) return null;
+      return { ...base, raceId: m.raceId, id: m.id, a: m.a, d: m.d };
     }
 
     case 'finish':

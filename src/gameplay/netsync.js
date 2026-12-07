@@ -9,6 +9,11 @@
 // interpolación) y, con karts parejos, cada uno se veía primero.
 // Las correcciones cuando llega un estado nuevo se suavizan para que no se noten saltos.
 import * as THREE from 'three';
+import { ITEMS } from '../core/data.js';
+
+const ITEM_IDS = Object.keys(ITEMS);
+// bits de `fl`
+const F = { LAUNCHED: 1, FINISHED: 2, DRIFT: 4, BOOST: 8, GROUND: 16, SHIELD: 32, RAM: 64, MAGNET: 128, SPIN: 256 };
 
 const SEND_DT = 1 / 10;     // 10 envíos por segundo, un solo mensaje con todos los karts locales
 const MAX_PREDICT = 0.5;    // s máximos de predicción si dejan de llegar estados
@@ -64,10 +69,15 @@ export function createNetSync({ racers, net, start, loop = false, raceTime }, cb
       rt: s.rt, ts: s.ts,
       p: new THREE.Vector3(s.p[0], s.p[1], s.p[2]),
       q: new THREE.Quaternion(s.q[0], s.q[1], s.q[2], s.q[3]).normalize(),
-      v: +s.v || 0, t: +s.t || 0, fl: s.fl | 0,
+      v: +s.v || 0, t: +s.t || 0, fl: s.fl | 0, lat: +s.lat || 0, item: s.item | 0,
     });
     if (n.buf.length > BUF) n.buf.shift();
     n.fresh = true;
+  }));
+  unsubs.push(net.on('act', (e) => {
+    if (e?.raceId !== raceId) return;
+    const r = byNet.get(e.id);
+    if (r?.remote && !r.net.gone) cb.onAct?.(r, e.a, e.d);
   }));
   unsubs.push(net.on('finish', (e) => {
     if (e?.raceId !== raceId) return;
@@ -157,22 +167,38 @@ export function createNetSync({ racers, net, start, loop = false, raceTime }, cb
     setT(k, prog);
     k.velocity.copy(_vel);
     k.speed = s.v;
-    k.drifting = !!(s.fl & 4);
-    k.boostTimer = s.fl & 8 ? 0.2 : 0;
-    k.grounded = !!(s.fl & 16);
-    if (s.fl & 1 && !r.launched) cb.onLaunch(r);
+    const fl = s.fl;
+    k.drifting = !!(fl & F.DRIFT);
+    k.boostTimer = fl & F.BOOST ? 0.2 : 0;
+    k.grounded = !!(fl & F.GROUND);
+    k.lateral = last.lat;
+    // efectos y estado que usan los objetos, los poderes, los choques y los dibujos del kart
+    const e = k.effects;
+    e.shield = fl & F.SHIELD ? Math.max(e.shield ?? 0, 1.5) : 0;
+    e.ram = fl & F.RAM ? Math.max(e.ram ?? 0, 1) : 0;
+    e.magnet = fl & F.MAGNET ? Math.max(e.magnet ?? 0, 1) : 0;
+    k.spinTimer = fl & F.SPIN ? Math.max(k.spinTimer, 0.3) : 0;
+    r.item = last.item > 0 ? ITEM_IDS[last.item - 1] ?? null : null;
+    if (fl & F.LAUNCHED) {
+      k.frozen = false;
+      if (!r.launched) cb.onLaunch(r);
+    }
   }
 
   function sendAll() {
     const karts = [];
     for (const r of local) {
       const k = r.kart;
-      const fl = (r.launched ? 1 : 0) | (k.finished ? 2 : 0) | (k.drifting ? 4 : 0) | (k.boostTimer > 0 ? 8 : 0) | (k.grounded ? 16 : 0);
+      const e = k.effects;
+      const fl = (r.launched ? F.LAUNCHED : 0) | (k.finished ? F.FINISHED : 0) | (k.drifting ? F.DRIFT : 0)
+        | (k.boostTimer > 0 ? F.BOOST : 0) | (k.grounded ? F.GROUND : 0) | (e.shield > 0 ? F.SHIELD : 0)
+        | (e.ram > 0 ? F.RAM : 0) | (e.magnet > 0 ? F.MAGNET : 0) | (k.spinTimer > 0 ? F.SPIN : 0);
       karts.push({
         id: r.netId,
         p: [r2(k.position.x), r2(k.position.y), r2(k.position.z)],
         q: [r3(k.quaternion.x), r3(k.quaternion.y), r3(k.quaternion.z), r3(k.quaternion.w)],
-        v: r1(k.speed), t: r5(k.progress ?? k.t), fl,
+        v: r1(k.speed), t: r5(k.progress ?? k.t), fl, lat: r2(k.lateral ?? 0),
+        item: r.item ? ITEM_IDS.indexOf(r.item) + 1 : 0,
       });
     }
     net.sendStates({ raceId, ts: r3(nowS()), rt: r3(raceTime()), karts });
@@ -194,6 +220,8 @@ export function createNetSync({ racers, net, start, loop = false, raceTime }, cb
       }
     },
     sendFinish(r, time) { net.sendFinish(raceId, r.netId, time); },
+    /** Acción de un kart local: a = 'pw' (poder) | 'it' (objeto) | 'sh' (revuelto). */
+    sendAct(r, a, d) { if (!r.remote) net.sendAct(raceId, r.netId, a, d); },
     dispose() { unsubs.forEach((u) => u()); },
   };
 }

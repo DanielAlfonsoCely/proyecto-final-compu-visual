@@ -1,4 +1,6 @@
-// Revuelto: todos los corredores (simulados aquí) intercambian al azar su lugar en la pista.
+// Revuelto: todos los corredores intercambian al azar su lugar en la pista.
+// En línea lo decide el equipo de quien lo usa: manda 'start' (quiénes entran) y, al terminar de
+// encogerse, 'swap' con el lugar nuevo de cada kart remoto; cada equipo mueve a sus propios karts.
 // Animación: los karts se encogen en un destello, un cometa vuela del lugar viejo al nuevo
 // y reaparecen con un "pop" y un escudo corto para no chocar al caer junto a otro.
 import * as THREE from 'three';
@@ -24,7 +26,46 @@ const WHITE = new THREE.Color(0xffffff);
 /** ¿Este corredor puede entrar al sorteo? */
 export function canShuffle(r) {
   const k = r.kart;
-  return !r.remote && !k.finished && !k.frozen && !(k.respawnTimer > 0) && !k.rescue?.active;
+  if (r.remote) return !k.finished && !k.frozen && !r.net?.gone;
+  return !k.finished && !k.frozen && !(k.respawnTimer > 0) && !k.rescue?.active;
+}
+
+const PLACE_LEN = 17;
+const _f = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0);
+
+/** Lugar de un kart como arreglo para la red (los remotos se reconstruyen desde su estado). */
+function placeArray(r, snap) {
+  const k = r.kart;
+  if (!r.remote) {
+    k.snapshotPlace(snap);
+  } else {
+    _f.set(0, 0, -1).applyQuaternion(k.quaternion);
+    (snap.position ??= new THREE.Vector3()).copy(k.position);
+    (snap.velocity ??= new THREE.Vector3()).copy(k.velocity);
+    (snap.groundNormal ??= new THREE.Vector3()).copy(UP);
+    snap.heading = Math.atan2(-_f.x, -_f.z);
+    snap.groundHeight = k.position.y;
+    snap.grounded = !!k.grounded;
+    snap.airTime = 0;
+    snap.t = k.t;
+    snap.lateral = k.lateral ?? 0;
+    snap.progress = k.progress ?? k.t;
+    snap.safeT = k.t;
+  }
+  const s = snap;
+  return [s.position.x, s.position.y, s.position.z, s.velocity.x, s.velocity.y, s.velocity.z,
+    s.groundNormal.x, s.groundNormal.y, s.groundNormal.z, s.heading, s.groundHeight, s.grounded ? 1 : 0,
+    s.airTime, s.t, s.lateral, s.progress, s.safeT].map((x) => Math.round(x * 1e5) / 1e5);
+}
+
+function placeFromArray(a) {
+  if (!Array.isArray(a) || a.length !== PLACE_LEN || !a.every(Number.isFinite)) return null;
+  return {
+    position: new THREE.Vector3(a[0], a[1], a[2]), velocity: new THREE.Vector3(a[3], a[4], a[5]),
+    groundNormal: new THREE.Vector3(a[6], a[7], a[8]).normalize(), heading: a[9], groundHeight: a[10],
+    grounded: a[11] === 1, airTime: a[12], t: a[13], lateral: a[14], progress: a[15], safeT: a[16],
+  };
 }
 
 /** Permutación sin puntos fijos (nadie se queda en su lugar). */
@@ -70,15 +111,41 @@ export function createShuffle(ctx) {
     eligible() { let n = 0; for (const r of racers) if (canShuffle(r)) n++; return n; },
   };
 
+  function begin(by, group, remote) {
+    state = { by, el: 0, phase: 'shrink', group, remote };
+    for (const r of group) particles.emit('itemBox', r.kart.position, { count: r.isPlayer ? 20 : 8 });
+    if (group.some((r) => r.isPlayer)) ctx.cam.shake(0.25);
+    game.events.emit(RACE_EVENTS.SHUFFLE, { by: by.id, phase: 'start', moves: [] });
+  }
+
   /** Empieza el Revuelto. @returns {boolean} false si no hay con quién intercambiar. */
   self.start = function start(by) {
     if (state || self.eligible() < 2) return false;
-    state = { by, el: 0, phase: 'shrink', group: racers.filter(canShuffle) };
-    for (const r of state.group) particles.emit('itemBox', r.kart.position, { count: r.isPlayer ? 20 : 8 });
-    if (state.group.some((r) => r.isPlayer)) ctx.cam.shake(0.25);
-    game.events.emit(RACE_EVENTS.SHUFFLE, { by: by.id, phase: 'start', moves: [] });
+    begin(by, racers.filter(canShuffle), false);
+    ctx.netAct?.(by, 'sh', { ph: 'start', ids: state.group.map((r) => r.netId) });
     return true;
   };
+
+  /** Coloca un kart de aquí en un lugar nuevo (la vuelta y su cronómetro viajan con el lugar). */
+  function place(r, p, lap, lapStart) {
+    r.kart.placeAt(p, track);
+    if (r.lap != null) { r.lap = lap; r.lapStart = lapStart; }
+    r.kart.boostTimer = 0;
+    r.kart.spinTimer = 0;
+  }
+
+  function markFrom(g) {
+    for (const r of g) from[racers.indexOf(r)].copy(r.kart.position);
+  }
+
+  function announce(g, before) {
+    const sorted = racers.slice();
+    sortRacers(sorted);
+    const moves = g.map((r) => ({ kartId: r.id, from: before.get(r), to: r.position }));
+    const me = g.find((r) => r.isPlayer);
+    if (me) ctx.cam.snap(me.kart);
+    game.events.emit(RACE_EVENTS.SHUFFLE, { by: state.by.id, phase: 'swap', moves });
+  }
 
   function swap() {
     // quien cayó o terminó mientras se encogía, se queda fuera
@@ -87,30 +154,52 @@ export function createShuffle(ctx) {
     state.group = g;
     if (g.length < 2) { finish(); return; }
     const before = new Map(racers.map((r) => [r, r.position]));
+    const arrs = new Map();
     for (const r of g) {
       const i = racers.indexOf(r);
-      r.kart.snapshotPlace(snaps[i]);
-      laps[i].lap = r.lap ?? 1;
+      arrs.set(r, placeArray(r, snaps[i]));
+      laps[i].lap = r.kart.lap ?? r.lap ?? 1;
       laps[i].lapStart = r.lapStart ?? 0;
-      from[i].copy(r.kart.position);
     }
+    markFrom(g);
     const perm = derangement(g.length);
+    const sends = [];
     for (let j = 0; j < g.length; j++) {
       const r = g[j];
-      const src = racers.indexOf(g[perm[j]]);
-      r.kart.placeAt(snaps[src], track);
-      // la vuelta y su cronómetro viajan con el lugar (si no, ganaría o perdería una vuelta entera)
-      if (r.lap != null) { r.lap = laps[src].lap; r.lapStart = laps[src].lapStart; }
-      r.kart.boostTimer = 0;
-      r.kart.spinTimer = 0;
+      const srcR = g[perm[j]];
+      const src = racers.indexOf(srcR);
+      if (r.remote) sends.push([r.netId, arrs.get(srcR)]); // lo mueve su equipo
+      else place(r, snaps[src], laps[src].lap, laps[src].lapStart);
     }
-    const sorted = racers.slice();
-    sortRacers(sorted);
-    const moves = g.map((r) => ({ kartId: r.id, from: before.get(r), to: r.position }));
-    const me = g.find((r) => r.isPlayer);
-    if (me) ctx.cam.snap(me.kart);
-    game.events.emit(RACE_EVENTS.SHUFFLE, { by: state.by.id, phase: 'swap', moves });
+    if (sends.length) ctx.netAct?.(state.by, 'sh', { ph: 'swap', m: sends });
+    announce(g, before);
   }
+
+  /** Revuelto que usó un kart remoto: animación y, al llegar 'swap', mover a los karts de aquí. */
+  self.replay = function replay(by, d) {
+    if (d?.ph === 'start' && Array.isArray(d.ids)) {
+      const group = d.ids.slice(0, MAX_KARTS).map((id) => ctx.byNet?.get(id)).filter((r) => r && canShuffle(r));
+      if (state || group.length < 2) return;
+      begin(by, group, true);
+    } else if (d?.ph === 'swap' && Array.isArray(d.m)) {
+      const before = new Map(racers.map((r) => [r, r.position]));
+      const active = state?.remote && state.by === by && (state.phase === 'shrink' || state.phase === 'wait');
+      if (active) markFrom(state.group);
+      for (const e of d.m.slice(0, MAX_KARTS)) {
+        const r = Array.isArray(e) ? ctx.byNet?.get(e[0]) : null;
+        const p = r && !r.remote && canShuffle(r) ? placeFromArray(e[1]) : null;
+        if (!p) continue;
+        const lap = Math.max(1, Math.floor(p.progress) + 1);
+        place(r, p, lap, r.lapStart ?? 0);
+      }
+      if (active) {
+        for (const r of state.group) r.kart.model.group.rotation.y = 0;
+        announce(state.group, before);
+        state.phase = 'fly';
+        state.el = 0;
+      }
+    }
+  };
 
   function finish() {
     if (state) {
@@ -161,12 +250,20 @@ export function createShuffle(ctx) {
         r.kart.model.group.rotation.y = x * x * 9;
       }
       if (x >= 1) {
+        if (state.remote) {
+          // lo decide el equipo de quien lo usó: se espera su 'swap' encogidos
+          state.phase = 'wait';
+          state.el = 0;
+          return;
+        }
         for (const r of state.group) r.kart.model.group.rotation.y = 0;
         swap();
         if (!state) return;
         state.phase = 'fly';
         state.el = 0;
       }
+    } else if (state.phase === 'wait') {
+      if (state.el > 1.5) finish(); // el aviso se perdió
     } else if (state.phase === 'fly') {
       const u = Math.min(1, state.el / FLY);
       drawComets(u);
