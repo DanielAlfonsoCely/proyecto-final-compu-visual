@@ -1,4 +1,4 @@
-// Posiciones: terminados primero (por orden de llegada), luego por progreso (vueltas + t en circuitos).
+// Posiciones: terminados primero (por tiempo de llegada), luego por progreso (vueltas + t en circuitos).
 
 /** Diferencia corta con signo b - a en t de circuito (en [-0.5, 0.5)). */
 export function dT(a, b) {
@@ -13,7 +13,8 @@ export function progressOf(r) {
 
 export function sortRacers(arr) {
   arr.sort((a, b) => {
-    if (a.finishOrder && b.finishOrder) return a.finishOrder - b.finishOrder;
+    // por tiempo de llegada, no por orden de aviso: en línea la llegada de un remoto se conoce tarde
+    if (a.finishOrder && b.finishOrder) return a.finishTime - b.finishTime || a.finishOrder - b.finishOrder;
     if (a.finishOrder) return -1;
     if (b.finishOrder) return 1;
     return progressOf(b) - progressOf(a);

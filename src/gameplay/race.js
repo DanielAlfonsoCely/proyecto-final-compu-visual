@@ -370,7 +370,7 @@ export function createRace(game, { trackId, characterId, net = null, start = nul
     particles.update(dt);
 
     // cámara: órbita si el jugador ganó
-    if (player.kart.finished && player.finishOrder === 1) {
+    if (player.kart.finished && player.position === 1) {
       orbit += dt * 0.6;
       const p = player.kart.position;
       game.camera.position.set(p.x + Math.cos(orbit) * 9, p.y + 3.6, p.z + Math.sin(orbit) * 9);
