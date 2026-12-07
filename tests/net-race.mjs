@@ -45,8 +45,13 @@ await A.click('#btn-start');
 
 const raceOf = (p) => p.waitForFunction(() => window.__game.mode?.race?.phase && window.__game.mode.race.phase !== 'waiting', null, { timeout: 60000 });
 await Promise.all([raceOf(A), raceOf(B)]);
-// el render por software (swiftshader) es lento con dos páginas: se acelera el tiempo de juego
-for (const p of [A, B]) await p.evaluate(() => { const g = window.__game; g.timeScale = 4; g.events.on('race:end', (e) => { window.__lastEnd = e; }); });
+// el render por software (swiftshader) es lento con dos páginas: se apaga el render (se reactiva para
+// las capturas). La primera parte va a velocidad real: el reloj de carrera en línea sigue al reloj real
+// y cambiar timeScale en una página antes que en la otra los descuadraría.
+const noRender = (p) => p.evaluate(() => { const g = window.__game; window.__render ??= g.renderer.render.bind(g.renderer); g.renderer.render = () => {}; });
+const withRender = (p) => p.evaluate(() => { window.__game.renderer.render = window.__render; });
+for (const p of [A, B]) await p.evaluate(() => { window.__game.events.on('race:end', (e) => { window.__lastEnd = e; }); });
+for (const p of [A, B]) await noRender(p);
 check(true, 'las dos páginas recibieron el go');
 const info = (p) => p.evaluate(() => {
   const r = window.__game.mode.race;
@@ -58,21 +63,24 @@ check(ia.remotes.length === 1 && ia.remotes[0] === 'Beto', `anfitrión: 1 remoto
 check(ib.remotes.length === 5, `invitado: 5 remotos (anfitrión + 4 bots) → ${ib.remotes.length}`);
 
 // a media carrera: dónde ve el invitado al anfitrión vs dónde está el anfitrión
-await A.waitForFunction(() => window.__game.mode.race.player.t > 0.25, null, { timeout: 600000 });
-// la interpolación va en tiempo real: para medir se vuelve a velocidad normal un momento
-for (const p of [A, B]) await p.evaluate(() => { window.__game.timeScale = 1; });
-await A.waitForTimeout(3000);
-const truth = await A.evaluate(() => { const k = window.__game.mode.race.player; return { p: k.position.toArray(), t: k.t, v: k.speed }; });
-const seen = await B.evaluate(() => {
-  const r = window.__game.mode.race;
-  const k = r.karts.find((x) => r.getStandings().find((s) => s.kartId === x.id && s.name === 'Ana'));
-  return { p: k.position.toArray(), t: k.t };
-});
+// progress (vueltas + t) y no t: en circuito t empieza en ~0.99, justo antes de la línea
+await A.waitForFunction(() => window.__game.mode.race.player.progress > 0.25, null, { timeout: 600000 });
+const [truth, seen] = await Promise.all([
+  A.evaluate(() => { const k = window.__game.mode.race.player; return { p: k.position.toArray(), t: k.progress, v: k.speed }; }),
+  B.evaluate(() => {
+    const r = window.__game.mode.race;
+    const k = r.karts.find((x) => r.getStandings().find((s) => s.kartId === x.id && s.name === 'Ana'));
+    return { p: k.position.toArray(), t: k.progress };
+  }),
+]);
 const d = Math.hypot(truth.p[0] - seen.p[0], truth.p[1] - seen.p[1], truth.p[2] - seen.p[2]);
 console.log(`  anfitrión real t=${truth.t.toFixed(3)} v=${truth.v.toFixed(1)} m/s · visto por el invitado t=${seen.t.toFixed(3)} · distancia ${d.toFixed(1)} m`);
 check(truth.t > 0.05 && d < Math.max(12, truth.v * 0.6), 'el invitado ve al anfitrión cerca de su posición real');
+for (const p of [A, B]) await withRender(p);
 await A.screenshot({ path: 'tests/screenshots/netrace-host.png' });
 await B.screenshot({ path: 'tests/screenshots/netrace-guest.png' });
+// el resto de la carrera, acelerado (los resultados los decide el anfitrión)
+for (const p of [A, B]) await noRender(p);
 for (const p of [A, B]) await p.evaluate(() => { window.__game.timeScale = 4; });
 
 // fin: resultados del anfitrión en ambas páginas
@@ -88,6 +96,7 @@ check(ra.multiplayer && rb.multiplayer, 'RACE_END marcado como multijugador');
 check(sig(ra) === sig(rb), 'mismos resultados en las dos páginas');
 check(ra.results.filter((x) => x.isPlayer).length === 1 && ra.results.find((x) => x.isPlayer).name === 'Ana', 'el anfitrión se reconoce en sus resultados');
 check(rb.results.find((x) => x.isPlayer)?.name === 'Beto', 'el invitado se reconoce en sus resultados');
+for (const p of [A, B]) await withRender(p);
 await A.waitForSelector('#btn-lobby', { timeout: 30000 });
 await B.waitForTimeout(2600);
 await B.screenshot({ path: 'tests/screenshots/netrace-results-guest.png' });

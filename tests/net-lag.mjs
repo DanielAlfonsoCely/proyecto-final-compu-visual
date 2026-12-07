@@ -1,5 +1,6 @@
 // Diagnóstico de lag: carrera real por MQTT entre dos páginas, a tiempo real (sin acelerar).
-// Mide en el invitado cada cuánto llegan mensajes y si el kart del anfitrión se mueve en cada frame.
+// Mide en el invitado cada cuánto llegan mensajes y si el kart del anfitrión se mueve en cada frame, el
+// desfase entre los tiempos de carrera y si las dos pantallas coinciden en la distancia entre Ana y Beto.
 // Uso: node tests/net-lag.mjs   ·  SLOW=80 (anfitrión a ~12 fps)  ·  HIDE=1 (pestaña del anfitrión oculta)
 import { createServer } from 'vite';
 import { chromium } from 'playwright';
@@ -57,4 +58,26 @@ const moving = res.frames.filter((f) => f.v > 5);
 const still = moving.filter((f) => f.d < 0.01).length;
 const ratio = moving.map((f) => f.d / (f.v * f.dt / 1000)).sort((a, b) => a - b);
 console.log(`frames con el anfitrión en marcha: ${moving.length}; sin moverse: ${still}; avance/esperado p5 ${ratio[Math.floor(ratio.length * .05)]?.toFixed(2)} p50 ${ratio[Math.floor(ratio.length * .5)]?.toFixed(2)} p95 ${ratio[Math.floor(ratio.length * .95)]?.toFixed(2)}`);
+
+// ¿Coinciden las dos pantallas en la distancia entre Ana y Beto? (m, + = Ana delante)
+// gapA lo mide el anfitrión (Ana local, Beto remoto) y gapB el invitado (al revés).
+const gapOf = (p) => p.evaluate(() => {
+  const r = window.__game.mode.race;
+  const L = r.track.length;
+  const by = Object.fromEntries(r.getStandings().map((s) => [s.name ?? (s.isPlayer ? 'me' : s.kartId), s]));
+  const ana = by.Ana, beto = by.Beto;
+  return { gap: (ana.progress - beto.progress) * L, posAna: ana.position, posBeto: beto.position };
+});
+const rts = await Promise.all([A, B].map((p) => p.evaluate(() => window.__game.mode.race.raceTime)));
+console.log(`tiempo de carrera anfitrión ${rts[0].toFixed(2)} s, invitado ${rts[1].toFixed(2)} s (desfase ${(rts[0] - rts[1]).toFixed(2)} s)`);
+const diffs = [];
+let disagree = 0;
+for (let i = 0; i < 20; i++) {
+  const [a, b] = await Promise.all([gapOf(A), gapOf(B)]);
+  diffs.push(Math.abs(a.gap - b.gap));
+  if ((a.posAna < a.posBeto) !== (b.posAna < b.posBeto)) disagree++;
+  await A.waitForTimeout(250);
+}
+diffs.sort((x, y) => x - y);
+console.log(`diferencia entre pantallas en la distancia Ana-Beto: p50 ${diffs[10].toFixed(1)} m, max ${diffs[19].toFixed(1)} m; muestras en que no coinciden en quién va delante: ${disagree}/20`);
 await browser.close(); await server.close();
