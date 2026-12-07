@@ -435,7 +435,7 @@ export function createRace(game, { trackId, characterId, net = null, start = nul
 
   api.getStandings = () => order.map((r) => ({
     kartId: r.id, characterId: r.kart.characterId, position: r.position, t: r.kart.t,
-    progress: progressOf(r), lap: Math.min(LAPS, r.lap), bestLap: r.bestLap,
+    progress: progressOf(r), lap: Math.min(LAPS, r.remote ? r.kart.lap ?? 1 : r.lap), bestLap: r.bestLap,
     finished: r.kart.finished, time: r.finishOrder ? r.finishTime : null, isPlayer: r === player,
     name: r.name, remote: !!r.remote,
   }));

@@ -134,7 +134,7 @@ export function parseMessage(raw) {
     case 'st': {
       // Todos los karts de un emisor en un solo mensaje compacto. ts: reloj del emisor;
       // rt: su tiempo de carrera (s desde su salida).
-      // k = [[slot, px,py,pz, qx,qy,qz,qw, v, t, fl], ...]
+      // k = [[slot, px,py,pz, qx,qy,qz,qw, v, t, fl], ...]  t: progreso continuo (en circuito vueltas + t)
       if (!isId(m.raceId) || !isNum(m.ts) || !isNum(m.rt) || !Array.isArray(m.k) || m.k.length === 0 || m.k.length > RACERS_PER_RACE) return null;
       const karts = [];
       for (const e of m.k) {
@@ -142,7 +142,7 @@ export function parseMessage(raw) {
         if (!a || !Number.isInteger(a[0]) || a[0] < 0 || a[0] >= RACERS_PER_RACE || !Number.isInteger(a[10])) return null;
         karts.push({
           slot: a[0], p: [a[1], a[2], a[3]], q: [a[4], a[5], a[6], a[7]],
-          v: a[8], t: Math.max(0, Math.min(1, a[9])), fl: a[10],
+          v: a[8], t: Math.max(-1, Math.min(20, a[9])), fl: a[10],
         });
       }
       return { ...base, raceId: m.raceId, ts: m.ts, rt: m.rt, karts };
