@@ -88,5 +88,15 @@ export function replayAnim(el, cls) {
 
 export const hexCss = (hex) => `#${hex.toString(16).padStart(6, '0')}`;
 
-export const isTouchDevice = () =>
-  ('ontouchstart' in window) || (navigator.maxTouchPoints ?? 0) > 0 || matchMedia('(pointer: coarse)').matches;
+/**
+ * ¿Se juega con el dedo? Se mira el puntero PRINCIPAL: en celulares y tabletas es "coarse".
+ * `maxTouchPoints` u `ontouchstart` no bastan: en muchos PC con Windows valen > 0 sin pantalla táctil
+ * (controladores de lápiz, monitores con táctil, Chrome con soporte táctil activado) y salían los
+ * botones táctiles en un escritorio. Un portátil táctil con mouse y teclado usa los controles de teclado.
+ * ?touch=1 / ?touch=0 lo fuerzan.
+ */
+export const isTouchDevice = () => {
+  const forced = new URLSearchParams(location.search).get('touch');
+  if (forced === '1' || forced === '0') return forced === '1';
+  return matchMedia('(pointer: coarse)').matches;
+};
